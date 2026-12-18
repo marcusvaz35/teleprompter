@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompter</title>
+<meta name="claude:search" content="Teleprompter online com controle remoto. Um aparelho, como o iPad, mostra o texto rolando em letra grande com uma seta vermelha na linha de leitura; outro, como o computador, dá play e pausa, ajusta a velocidade, espelha a tela e edita o roteiro ao vivo. Fundo preto e texto branco no prompter, painel branco e preto com detalhes em vermelho. Parecido com apps de prompter de estúdio com controle remoto.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Teleprompter">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#0a0a0a,#f2f2f2);
+  --grey:light-dark(#6a6a6a,#9b9b9b);--line:light-dark(#d6d6d6,#2c2c2c);--soft:light-dark(#f1f1f1,#1a1a1a);
+  --red:#e4002b;--cue:light-dark(#8a6100,#ffd60a);
+  --font:"Archivo","Helvetica Neue",Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:transparent;border-radius:0;font-weight:700;cursor:pointer;touch-action:manipulation}
+button:hover{background:var(--soft)}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.grow{flex:1}
+.wide{font-stretch:112%}
+
+/* ---------- Escolha do aparelho ---------- */
+#v-inicio{min-height:100dvh;border-top:10px solid var(--ink)}
+.pick{max-width:1240px;margin:0 auto;padding:32px 20px 40px}
+.pick h1{font:800 52px/1.05 var(--font);font-stretch:112%;margin:0 0 10px;letter-spacing:-.01em}
+.lede{font-size:17px;max-width:62ch;margin:0 0 28px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:22px;text-align:left;border:2px solid var(--ink);min-height:0;position:relative}
+.card svg{width:100%;height:auto;display:block;margin-bottom:10px}
+.card svg .dev{fill:light-dark(#0a0a0a,#3a3a3a)}
+.card b{font:800 30px/1.1 var(--font);font-stretch:112%}
+.card span{font-weight:400;font-size:16px;color:var(--grey);max-width:44ch}
+.card.sug::after{content:"Sugerido para este aparelho";position:absolute;top:14px;right:14px;background:var(--red);color:#fff;font:700 13px/1 var(--font);padding:7px 9px}
+.small{color:var(--grey);font-size:15px;margin-top:22px;max-width:70ch}
+@media(max-width:700px){.cards{grid-template-columns:minmax(0,1fr)}.pick h1{font-size:38px}}
+
+/* ---------- Teleprompter (iPad) ---------- */
+#v-ipad{position:fixed;inset:0;background:var(--pbg,#000);color:var(--pfg,#fff);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;color-scheme:dark}
+#p-stage{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:pointer}
+#p-stage.mx{transform:scaleX(-1)}#p-stage.my{transform:scaleY(-1)}#p-stage.mx.my{transform:scale(-1,-1)}
+#p-scroll{position:absolute;left:0;right:0;top:0;will-change:transform}
+#p-content{position:relative;padding-inline:var(--pm,8%);font:600 var(--pf,64px)/var(--plh,1.45) var(--font);text-align:var(--pal,left);overflow-wrap:break-word}
+#p-content .b{margin:0 0 .55em}
+#p-content .section{font-size:.5em;font-weight:800;opacity:.5;margin:1.4em 0 .7em}
+#p-content .section:first-child{margin-top:0}
+#p-content .cue{color:#ffd60a;font-style:italic;font-weight:500;font-size:.72em}
+#p-content strong{font-weight:900;text-decoration:underline;text-decoration-thickness:.07em;text-underline-offset:.14em}
+#p-content.up{text-transform:uppercase}
+#p-guide{position:absolute;left:0;right:0;top:30%;height:0;pointer-events:none}
+#p-guide::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--red);opacity:.28}
+#p-guide i{position:absolute;top:-17px;border-block:17px solid transparent}
+#p-guide .l{left:0;border-left:28px solid var(--red)}#p-guide .r{right:0;border-right:28px solid var(--red)}
+#v-ipad.noguide #p-guide{display:none}
+#p-count{position:absolute;inset:0;display:grid;place-items:center;font:900 min(42vh,42vw)/1 var(--font);color:var(--red);pointer-events:none}
+#p-hud{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 14px;background:rgba(0,0,0,.78);color:#fff;font:600 15px/1.2 var(--font);transition:opacity .35s}
+#p-hud.off{opacity:0;pointer-events:none}
+#p-hud button{border-color:#fff;color:#fff;min-width:44px}
+#p-hud button:hover{background:#222}
+.dot{width:11px;height:11px;border-radius:50%;background:#8a8a8a;display:inline-block;flex:none}
+.dot.ok{background:#19c25a}.dot.bad{background:var(--red)}
+.hstate{font-weight:800}
+#p-warn{position:absolute;left:14px;right:14px;bottom:14px;z-index:4;display:flex;gap:14px;align-items:center;background:#1b1b1b;color:#fff;border-left:6px solid var(--red);padding:12px 14px;font:500 15px/1.4 var(--font)}
+#p-warn button{border-color:#fff;color:#fff}
+#p-tap{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#000;color:#fff;text-align:center;cursor:pointer;padding:24px}
+#p-tap b{display:block;font:800 clamp(34px,6vw,60px)/1.05 var(--font);font-stretch:112%;margin-bottom:12px}
+#p-tap span{display:block;color:#bdbdbd;font-size:17px;max-width:40ch;margin:0 auto}
+#p-tap .go{display:inline-block;margin-top:26px;background:var(--red);color:#fff;font:800 20px/1 var(--font);padding:18px 26px}
+
+/* ---------- Controle (computador) ---------- */
+#v-controle{min-height:100dvh;display:flex;flex-direction:column}
+claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:10px 20px;border-bottom:6px solid var(--ink);--claude-font-family:"Archivo",Arial,sans-serif;--claude-radius:0px}
+.brand{font:800 24px/1 var(--font);font-stretch:112%}
+.conn{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.main{flex:1;display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);min-height:0}
+.side{border-right:2px solid var(--ink);padding:20px;display:flex;flex-direction:column;gap:22px}
+.doc{padding:20px;display:flex;flex-direction:column;gap:12px;min-height:0}
+@media(max-width:880px){.main{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-bottom:2px solid var(--ink)}}
+.play{width:100%;min-height:88px;background:var(--ink);color:var(--bg);border-color:var(--ink);display:flex;align-items:center;justify-content:center;gap:14px;font:800 30px/1 var(--font);font-stretch:112%}
+.play:hover{background:var(--ink);opacity:.9}
+.play.on{background:var(--red);border-color:var(--red);color:#fff}
+.play small{font:600 13px/1 var(--font);opacity:.75;border:1.5px solid currentColor;padding:4px 6px}
+.play svg{width:26px;height:26px;fill:currentColor}
+.msg{margin:8px 0 0;min-height:1.5em;font-size:15px;color:var(--grey)}
+.msg.alert{color:var(--red);font-weight:700}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 12px}
+.nums b{display:block;font:800 54px/1 var(--font);font-stretch:112%;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.nums span{font-size:14px;color:var(--grey)}
+.bar{height:26px;display:flex;align-items:center;cursor:pointer}
+.bar i{display:block;height:12px;width:100%;background:var(--soft);border:2px solid var(--ink);position:relative}
+.bar i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:var(--ink)}
+.bar.on i::after{background:var(--red)}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.speed .lab{display:flex;align-items:baseline;justify-content:space-between}
+.speed .lab span{font-weight:700}
+.speed .lab b{font:800 44px/1 var(--font);font-stretch:112%;font-variant-numeric:tabular-nums}
+.sl{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px;align-items:center;margin-top:6px}
+.sl button{padding:0;font-size:22px}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+details{border-top:2px solid var(--ink);padding-top:10px}
+summary{font-weight:800;font-size:18px;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.set{display:grid;grid-template-columns:118px minmax(0,1fr) 62px;gap:10px;align-items:center;margin-top:6px}
+.set label{font-size:15px}
+.set output{font-size:15px;font-variant-numeric:tabular-nums;text-align:right;color:var(--grey)}
+.grp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.grp>span{width:112px;font-size:15px}
+.grp button{min-height:40px;padding:0 12px;font-size:15px}
+.grp input[type=color]{width:44px;height:40px;border:2px solid var(--ink);padding:2px;background:transparent;cursor:pointer}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:10px 0 0;font-size:15px}
+dt{font-weight:700}dd{margin:0;color:var(--grey)}
+kbd{font:700 13px/1 var(--font);border:1.5px solid var(--ink);padding:3px 6px;display:inline-block}
+.docbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.docbar select{min-height:44px;font-size:16px;border:2px solid var(--ink);background:var(--bg);padding:0 10px;border-radius:0;flex:1 1 220px;max-width:460px}
+.ghost{border-color:var(--line)}
+.titulo{width:100%;border:0;border-bottom:2px solid var(--line);background:transparent;font:800 34px/1.15 var(--font);font-stretch:112%;padding:6px 0;border-radius:0}
+.titulo:focus{border-bottom-color:var(--red);outline:none}
+.tabs{display:flex;align-items:center;gap:4px;border-bottom:2px solid var(--line)}
+.tabs [role=tab]{border:0;border-bottom:4px solid transparent;margin-bottom:-2px;padding:0 14px}
+.tabs [role=tab][aria-selected=true]{border-bottom-color:var(--red)}
+.save{font-size:14px;color:var(--grey)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips:empty{display:none}
+.chips button{min-height:38px;font-size:14px;padding:0 12px;border-width:1.5px}
+#c-texto{flex:1;min-height:56vh;width:100%;resize:vertical;border:2px solid var(--line);background:var(--bg);padding:16px 18px;font:17px/1.65 var(--font);border-radius:0}
+#c-texto:focus{border-color:var(--ink);outline:none}
+#c-texto[readonly]{color:var(--grey)}
+.follow{position:relative;min-height:56vh;max-height:72vh;overflow:auto;border:2px solid var(--line);padding:16px 20px}
+.fb{font-size:21px;line-height:1.5;margin:0 0 .65em;padding:4px 10px 4px 14px;cursor:pointer;position:relative;border-left:4px solid transparent}
+.fb:hover{background:var(--soft)}
+.fb.section{font-size:16px;font-weight:800;color:var(--red)}
+.fb.done{color:var(--grey)}
+.fb.now{border-left-color:var(--red);background:var(--soft)}
+.fb.now::before{content:"";position:absolute;left:-4px;right:0;top:var(--f,0%);height:2px;background:var(--red)}
+.cue{color:var(--cue);font-style:italic}
+.foot{margin:0;font-size:14px;color:var(--grey)}
+dialog{border:2px solid var(--ink);border-radius:0;padding:22px;max-width:420px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog p{margin:0 0 18px;font-size:17px}
+dialog div{display:flex;gap:8px;justify-content:flex-end}
+.danger{background:var(--red);border-color:var(--red);color:#fff}
+.danger:hover{background:var(--red);opacity:.9}
+.pub{display:flex;align-items:center;justify-content:space-between;gap:12px;border:2px solid var(--ink);padding:10px 12px;margin-bottom:14px}
+.pub span{display:block;font-size:13px;color:var(--grey)}
+.pub b{font:800 24px/1 var(--font);letter-spacing:.02em;white-space:nowrap}
+.pub button{white-space:nowrap;padding:0 12px}
+#qr-dlg{max-width:440px;width:calc(100% - 32px)}
+#qr-dlg h2{font:800 28px/1.1 var(--font);font-stretch:112%;margin:0 0 8px}
+#qr-img{background:#fff;padding:12px;margin:10px 0;display:grid;place-items:center;min-height:120px;color:#000}
+#qr-img svg{width:100%;height:auto;max-width:300px}
+#qr-dlg .lnk{font-size:15px;overflow-wrap:anywhere;margin:0 0 6px}
+#qr-dlg .lnk a{color:var(--ink)}
+#qr-dlg .cod{font-size:15px;margin:0 0 16px}
+#qr-dlg .cod b{font-size:22px;letter-spacing:.04em;white-space:nowrap}
+#qr-dlg div.acts{flex-wrap:wrap}
+#p-code-form{margin:22px auto 0;max-width:360px;text-align:left}
+#p-code-form label{display:block;color:#bdbdbd;font-size:15px;margin-bottom:6px}
+#p-code-form .row{display:flex;gap:8px}
+#p-code-form input{flex:1;min-height:52px;font:800 24px/1 var(--font);letter-spacing:.06em;text-transform:uppercase;background:#111;color:#fff;border:2px solid #fff;padding:0 12px;border-radius:0}
+#p-code-form button{border-color:#fff;color:#fff;min-height:52px}
+#p-code-msg{display:block;min-height:1.4em;margin-top:8px;color:#bdbdbd;font-size:15px}
+@media(prefers-reduced-motion:reduce){#p-hud{transition:none}}
+</style>
+</head>
+<body>
+
+<!-- Escolha do aparelho -->
+<section id="v-inicio">
+  <div class="pick">
+    <h1>Teleprompter</h1>
+    <p class="lede" id="lede">Abra este mesmo link nos dois aparelhos, entrando com a mesma conta Claude. Em cada um, escolha o que ele vai ser. Os dois conversam pela internet, sem precisar estar na mesma rede.</p>
+    <div class="cards">
+      <button class="card" id="pick-ipad" type="button">
+        <svg viewBox="0 0 400 250" aria-hidden="true">
+          <rect class="dev" x="34" y="8" width="332" height="234" rx="18"/>
+          <rect x="48" y="22" width="304" height="206" rx="6" fill="#000"/>
+          <rect x="84" y="52" width="220" height="14" fill="#fff" opacity=".35"/>
+          <rect x="84" y="80" width="250" height="14" fill="#fff" opacity=".35"/>
+          <rect x="84" y="114" width="236" height="20" fill="#fff"/>
+          <rect x="84" y="148" width="190" height="20" fill="#fff"/>
+          <rect x="84" y="182" width="228" height="20" fill="#fff"/>
+          <path d="M52 108 L72 124 L52 140 Z" fill="#e4002b"/>
+          <path d="M348 108 L328 124 L348 140 Z" fill="#e4002b"/>
+        </svg>
+        <b>Teleprompter</b>
+        <span>Para o iPad na frente da câmera. Mostra o texto rolando em letra grande.</span>
+      </button>
+      <button class="card" id="pick-controle" type="button">
+        <svg viewBox="0 0 400 250" aria-hidden="true">
+          <rect class="dev" x="62" y="16" width="276" height="180" rx="10"/>
+          <rect x="74" y="28" width="252" height="156" fill="#fff"/>
+          <rect x="86" y="42" width="88" height="40" fill="#e4002b"/>
+          <path d="M120 52 L142 62 L120 72 Z" fill="#fff"/>
+          <rect x="86" y="94" width="88" height="8" fill="#0a0a0a"/>
+          <rect x="86" y="110" width="60" height="8" fill="#0a0a0a" opacity=".4"/>
+          <rect x="86" y="132" width="88" height="6" fill="#0a0a0a" opacity=".2"/>
+          <rect x="86" y="132" width="52" height="6" fill="#0a0a0a"/>
+          <rect x="188" y="42" width="126" height="10" fill="#0a0a0a"/>
+          <rect x="188" y="62" width="120" height="6" fill="#0a0a0a" opacity=".35"/>
+          <rect x="188" y="76" width="104" height="6" fill="#0a0a0a" opacity=".35"/>
+          <rect x="188" y="90" width="116" height="6" fill="#0a0a0a" opacity=".35"/>
+          <rect x="188" y="104" width="90" height="6" fill="#0a0a0a" opacity=".35"/>
+          <rect x="188" y="118" width="110" height="6" fill="#0a0a0a" opacity=".35"/>
+          <path class="dev" d="M30 206 H370 L352 232 H48 Z"/>
+        </svg>
+        <b>Controle</b>
+        <span>Para o computador. Dá play e pausa, ajusta a velocidade e edita o roteiro ao vivo.</span>
+      </button>
+    </div>
+    <p class="small" id="pick-small">Também dá para usar só no iPad: escolha Controle para escrever o roteiro e depois Teleprompter para ler.</p>
+  </div>
+</section>
+
+<!-- Teleprompter -->
+<section id="v-ipad" hidden>
+  <div id="p-stage">
+    <div id="p-scroll"><div id="p-content"></div></div>
+    <div id="p-guide"><i class="l"></i><i class="r"></i></div>
+    <div id="p-count" hidden></div>
+  </div>
+  <div id="p-hud">
+    <i class="dot" id="h-dot"></i><span id="h-conn">Conectando…</span>
+    <span class="hstate" id="h-state">Pausado</span>
+    <span id="h-speed"></span>
+    <span class="grow"></span>
+    <button id="h-slow" type="button" aria-label="Mais devagar">−</button>
+    <button id="h-fast" type="button" aria-label="Mais rápido">+</button>
+    <button id="h-top" type="button">Início</button>
+    <button id="h-full" type="button">Tela cheia</button>
+    <button id="h-trocar" type="button">Trocar</button>
+  </div>
+  <div id="p-warn" hidden>
+    <span class="grow">A tela do iPad pode apagar sozinha durante a leitura. Para evitar: Ajustes › Tela e Brilho › Bloqueio Automático › Nunca.</span>
+    <button id="p-warn-ok" type="button">Ok</button>
+  </div>
+  <div id="p-tap" role="button" tabindex="0">
+    <div>
+      <b>Teleprompter</b>
+      <span>Toque na tela para iniciar e pausar. Arraste para cima ou para baixo para ajustar a posição.</span>
+      <form id="p-code-form" hidden>
+        <label for="p-code">Código que aparece no computador</label>
+        <div class="row"><input id="p-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="ABCD-1234"><button type="submit">Conectar</button></div>
+        <small id="p-code-msg" aria-live="polite"></small>
+      </form>
+      <span class="go" id="p-go">Toque para começar</span>
+    </div>
+  </div>
+</section>
+
+<!-- Controle -->
+<section id="v-controle" hidden>
+  <claude-header>
+    <span class="brand">Teleprompter</span>
+    <span class="conn"><i class="dot" id="c-dot"></i><span id="c-conn">Conectando…</span></span>
+    <span class="grow"></span>
+    <button class="ghost" id="c-trocar" type="button">Trocar aparelho</button>
+  </claude-header>
+  <div class="main">
+    <aside class="side">
+      <div>
+        <div id="c-pub" class="pub" hidden>
+          <div><span>Código do iPad</span><b id="c-code">—</b></div>
+          <button id="c-qr" type="button">Conectar iPad</button>
+        </div>
+        <button id="c-play" class="play" type="button">
+          <svg id="c-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>
+          <span id="c-play-l">Iniciar</span><small>espaço</small>
+        </button>
+        <p id="c-msg" class="msg" aria-live="polite"></p>
+        <div class="nums">
+          <div><b id="c-el">0:00</b><span>lendo</span></div>
+          <div><b id="c-rest">—</b><span id="c-rest-l">restante</span></div>
+        </div>
+        <div id="c-bar" class="bar" title="Clique para pular para esse ponto"><i id="c-fill"></i></div>
+        <div class="row3">
+          <button id="c-top" type="button">Início</button>
+          <button id="c-back" type="button">Voltar</button>
+          <button id="c-fwd" type="button">Avançar</button>
+        </div>
+      </div>
+      <div class="speed">
+        <div class="lab"><span>Velocidade</span><b id="c-speed-v">25</b></div>
+        <div class="sl">
+          <button id="c-slow" type="button" aria-label="Mais devagar">−</button>
+          <input type="range" id="c-speed" min="1" max="100" step="1" aria-label="Velocidade">
+          <button id="c-fast" type="button" aria-label="Mais rápido">+</button>
+        </div>
+      </div>
+      <details open>
+        <summary>Aparência no teleprompter</summary>
+        <div class="set"><label for="c-font">Letra</label><input type="range" id="c-font" min="24" max="180" step="2"><output id="o-font"></output></div>
+        <div class="set"><label for="c-lh">Entrelinha</label><input type="range" id="c-lh" min="1" max="2.4" step="0.05"><output id="o-lh"></output></div>
+        <div class="set"><label for="c-margin">Margens</label><input type="range" id="c-margin" min="0" max="30" step="1"><output id="o-margin"></output></div>
+        <div class="set"><label for="c-guide">Linha de leitura</label><input type="range" id="c-guide" min="10" max="70" step="1"><output id="o-guide"></output></div>
+        <div class="grp" data-seg="align"><span>Alinhar</span><button type="button" data-v="left">Esquerda</button><button type="button" data-v="center">Centro</button></div>
+        <div class="grp"><span>Espelhar</span><button type="button" data-tog="mirrorX">Horizontal</button><button type="button" data-tog="mirrorY">Vertical</button></div>
+        <div class="grp"><span>Mostrar</span><button type="button" data-tog="showGuide">Seta</button><button type="button" data-tog="uppercase">Maiúsculas</button></div>
+        <div class="grp" data-seg="countdown"><span>Contagem</span><button type="button" data-v="0">Sem</button><button type="button" data-v="3">3 s</button><button type="button" data-v="5">5 s</button></div>
+        <div class="grp"><span>Cores</span>
+          <button type="button" data-fg="#ffffff" data-bg="#000000">Branco</button>
+          <button type="button" data-fg="#ffd60a" data-bg="#000000">Amarelo</button>
+          <button type="button" data-fg="#000000" data-bg="#ffffff">Invertido</button>
+          <input type="color" id="c-fg" aria-label="Cor do texto" title="Cor do texto">
+          <input type="color" id="c-bg" aria-label="Cor do fundo" title="Cor do fundo">
+        </div>
+      </details>
+      <details>
+        <summary>Atalhos do teclado</summary>
+        <dl>
+          <dt><kbd>espaço</kbd></dt><dd>iniciar e pausar (também <kbd>⌘ Enter</kbd> enquanto escreve)</dd>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>mais rápido, mais devagar (com Shift, de 5 em 5)</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>voltar e avançar duas linhas</dd>
+          <dt><kbd>Home</kbd> <kbd>0</kbd></dt><dd>voltar ao início</dd>
+          <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>letra maior e menor</dd>
+          <dt><kbd>M</kbd></dt><dd>espelhar na horizontal</dd>
+          <dt><kbd>Esc</kbd></dt><dd>sair do texto para usar os atalhos</dd>
+        </dl>
+        <p class="foot" style="margin-top:10px">Passadores de slide também funcionam: avançar inicia e pausa, voltar recua duas linhas.</p>
+      </details>
+    </aside>
+    <main class="doc">
+      <div class="docbar">
+        <select id="c-lista" aria-label="Roteiros salvos"></select>
+        <button id="c-novo" type="button">Novo roteiro</button>
+        <button id="c-excluir" class="ghost" type="button">Excluir</button>
+      </div>
+      <input id="c-titulo" class="titulo" placeholder="Título do roteiro" aria-label="Título do roteiro" autocomplete="off">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="t-editar" type="button" aria-selected="true">Editar</button>
+        <button role="tab" id="t-seguir" type="button" aria-selected="false">Acompanhar</button>
+        <span class="grow"></span>
+        <span id="c-save" class="save" aria-live="polite"></span>
+      </div>
+      <div id="c-secoes" class="chips"></div>
+      <textarea id="c-texto" spellcheck="true" placeholder="Cole ou escreva o roteiro aqui…" aria-label="Texto do roteiro"></textarea>
+      <div id="c-seguir" class="follow" hidden></div>
+      <p class="foot"><span id="c-conta"></span> · Escreva <b># título</b> para criar uma seção, <b>[instrução]</b> para lembretes em amarelo e <b>**palavra**</b> para destacar.</p>
+    </main>
+  </div>
+</section>
+
+<dialog id="qr-dlg">
+  <h2>Conectar o iPad</h2>
+  <p style="margin:0">No iPad, aponte a câmera para o QR code ou abra o link:</p>
+  <div id="qr-img"></div>
+  <p class="lnk"><a id="qr-link" href="#" target="_blank" rel="noopener"></a></p>
+  <p class="cod">Ou abra a página no iPad e digite o código <b id="qr-code"></b></p>
+  <div class="acts"><button id="qr-new" type="button" class="ghost">Gerar outro código</button><button id="qr-copy" type="button">Copiar link</button><button id="qr-close" type="button">Fechar</button></div>
+</dialog>
+
+<dialog id="dlg">
+  <p id="dlg-t"></p>
+  <div><button id="dlg-no" type="button">Cancelar</button><button id="dlg-yes" class="danger" type="button">Excluir</button></div>
+</dialog>
+
+<script type="module">
+{
+// ================= Ajustes e utilidades =================
+const MODES = ['ipad', 'controle'];
+const DEF = Object.freeze({ speed: 25, fontSize: 64, lineHeight: 1.45, margin: 8, guide: 30, align: 'left', mirrorX: false, mirrorY: false, showGuide: true, uppercase: false, countdown: 3, textColor: '#ffffff', bgColor: '#000000' });
+const LIM = { speed: [1, 100], fontSize: [24, 180], lineHeight: [1, 2.4], margin: [0, 30], guide: [10, 70], countdown: [0, 10] };
+const BOOL = ['mirrorX', 'mirrorY', 'showGuide', 'uppercase'];
+const MAX_TEXT = 240000;
+const CL = !!(window.claude && typeof window.claude.use === 'function'); // dentro do Claude: sala ao vivo + banco
+const PUB = !CL; // link aberto: conexão direta entre computador e iPad, roteiros no computador
+const PEER_PREFIX = 'tpx-';
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function clamp(n, a, b) { return Math.min(b, Math.max(a, n)); }
+function $(id) { return document.getElementById(id); }
+function num(v, d = 0) { const n = Number(v); return Number.isFinite(n) ? n : d; }
+function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+function clean(p) {
+  const o = {};
+  if (!p || typeof p !== 'object') return o;
+  for (const k of Object.keys(DEF)) {
+    if (!(k in p)) continue;
+    const v = p[k];
+    if (k in LIM) { const n = Number(v); if (Number.isFinite(n)) o[k] = clamp(n, LIM[k][0], LIM[k][1]); }
+    else if (BOOL.includes(k)) o[k] = v === true;
+    else if (k === 'align') { if (v === 'left' || v === 'center') o[k] = v; }
+    else if (/^#[0-9a-f]{6}$/i.test(String(v))) o[k] = String(v).toLowerCase();
+  }
+  return o;
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function inline(s) {
+  return esc(s)
+    .replace(/\[([^\]]+)\]/g, '<span class="cue">$1</span>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+}
+// O mesmo texto vira os mesmos blocos no iPad e no computador, para os números de bloco baterem.
+function parse(text) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let buf = [];
+  const flush = () => { if (buf.length) { out.push({ type: 'para', html: buf.map(inline).join('<br>') }); buf = []; } };
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { flush(); continue; }
+    const m = t.match(/^#{1,6}\s*(.*)$/);
+    if (m) { flush(); out.push({ type: 'section', html: inline(m[1]), title: m[1].trim() }); continue; }
+    buf.push(t);
+  }
+  flush();
+  if (!out.length) out.push({ type: 'para', html: '' });
+  return out;
+}
+function countWords(text) {
+  const t = String(text || '').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').replace(/\[[^\]]*\]/g, ' ');
+  return (t.match(/[\p{L}\p{N}]+/gu) || []).length;
+}
+function fmt(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+const SAMPLE_TEXT = [
+  '# Abertura',
+  'Olá! Este é o seu teleprompter.',
+  'Toque na tela do iPad, ou aperte a barra de espaço no computador, para começar e pausar.',
+  '',
+  '[sorria e olhe para a câmera]',
+  '',
+  '# Como escrever o roteiro',
+  'Separe os blocos com uma linha em branco.',
+  '',
+  'Comece uma linha com # para criar uma seção. Ela vira um atalho no painel do computador para pular direto até ela.',
+  '',
+  'Escreva instruções entre colchetes, como [pausa], e elas aparecem em amarelo, para lembrar de não ler em voz alta.',
+  '',
+  'Use **dois asteriscos** em volta de uma palavra para destacá-la.',
+  '',
+  '# Encerramento',
+  'Ajuste a velocidade, o tamanho da letra e o espelhamento pelo painel do computador.',
+  'Bom vídeo!',
+].join('\n');
+const SAMPLE = Object.freeze({ id: 'exemplo', title: 'Exemplo — como usar', text: SAMPLE_TEXT, updatedAt: 0, local: true });
+
+// ================= Estado =================
+const st = {
+  settings: { ...DEF },
+  scripts: new Map(), // id -> { id, title, text, updatedAt, rev }
+  currentId: null,
+  peers: [],
+  live: false,
+};
+let mode = 'inicio';
+
+function newest() {
+  let best = null;
+  for (const s of st.scripts.values()) if (!best || s.updatedAt > best.updatedAt) best = s;
+  return best;
+}
+function currentScript() { return st.scripts.get(st.currentId) || newest() || SAMPLE; }
+
+// ================= Conexão ao vivo (sala do Claude ou, sem ela, abas do mesmo navegador) =================
+let bus = null;
+const topicFns = { cmd: [], ajuste: [] };
+let myPresence = {};
+
+function deliver(msg) {
+  for (const f of topicFns[msg.topic] || []) { try { f(msg); } catch (e) { console.error(e); } }
+}
+function emit(topic, data) {
+  if (!bus) return;
+  try { bus.emit(topic, data).catch(() => {}); } catch {}
+}
+function setPresence(patch) {
+  for (const [k, v] of Object.entries(patch)) { if (v === null) delete myPresence[k]; else myPresence[k] = v; }
+  if (bus) { try { bus.presence(patch).catch(() => {}); } catch {} }
+}
+function setPeers(list) {
+  st.peers = Array.isArray(list) ? list : [];
+  renderConn();
+  renderTransport();
+}
+
+function attachLocal() {
+  if (bus) return;
+  let ch;
+  try { ch = new BroadcastChannel('teleprompter-v1'); } catch { renderConn(); return; }
+  const me = Math.random().toString(36).slice(2, 10);
+  const peers = new Map();
+  const post = (m) => { try { ch.postMessage({ ...m, from: me }); } catch {} };
+  const fire = () => setPeers([...peers.values()]);
+  ch.onmessage = (e) => {
+    const m = e.data || {};
+    if (typeof m.from !== 'string') return;
+    if (m.k === 'ev' && typeof m.topic === 'string') deliver({ topic: m.topic, data: m.data, sameTab: false, isMe: true, peer: m.from });
+    else if (m.k === 'pres') {
+      const old = peers.get(m.from);
+      const json = JSON.stringify(m.p || {});
+      peers.set(m.from, { peer: m.from, presence: m.p || {}, sameTab: false, isMe: true, seen: Date.now(), updatedAt: old && old.json === json ? old.updatedAt : Date.now(), json });
+      if (!old || old.json !== json) fire();
+    } else if (m.k === 'bye') { peers.delete(m.from); fire(); }
+    else if (m.k === 'hi') post({ k: 'pres', p: myPresence });
+  };
+  const timer = setInterval(() => {
+    post({ k: 'pres', p: myPresence });
+    const now = Date.now();
+    let gone = false;
+    for (const [id, p] of peers) if (now - p.seen > 7000) { peers.delete(id); gone = true; }
+    if (gone) fire();
+  }, 2500);
+  addEventListener('pagehide', () => post({ k: 'bye' }));
+  bus = {
+    kind: 'local',
+    emit(topic, data) { post({ k: 'ev', topic, data }); return Promise.resolve(); },
+    presence() { post({ k: 'pres', p: myPresence }); return Promise.resolve(); },
+    close() { clearInterval(timer); post({ k: 'bye' }); try { ch.close(); } catch {} },
+  };
+  st.live = true;
+  post({ k: 'hi' });
+  post({ k: 'pres', p: myPresence });
+  renderConn();
+}
+
+function attachRoom(room) {
+  if (bus && bus.kind === 'local') bus.close();
+  bus = { kind: 'room', emit: (t, d) => room.emit(t, d), presence: (p) => room.presence(p) };
+  st.live = false;
+  const fail = (e) => {
+    const code = e && e.code;
+    if (['revoked', 'not_granted', 'capability_disabled', 'capability_removed'].includes(code)) { st.live = false; renderConn(); }
+  };
+  room.on('cmd', deliver, fail);
+  room.on('ajuste', deliver, fail);
+  room.onPeers((c) => setPeers(c.peers), fail);
+  room.onConnection((c) => { st.live = !!c; renderConn(); }, fail);
+  room.presence({ ...myPresence }).catch(() => {});
+  renderConn();
+}
+
+function peersWith(role) { return st.peers.filter((p) => !p.sameTab && p.presence && p.presence.role === role); }
+function ipadPeer() {
+  const list = peersWith('ipad').slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  return list[0] || null;
+}
+function tpOf(peer) {
+  const t = peer && peer.presence && peer.presence.tp;
+  if (!t || typeof t !== 'object') return null;
+  return {
+    phase: ['paused', 'countdown', 'playing', 'end'].includes(t.phase) ? t.phase : 'paused',
+    para: Math.max(0, Math.floor(num(t.para))),
+    frac: clamp(num(t.frac), 0, 1),
+    progress: clamp(num(t.progress), 0, 1),
+    remaining: Math.max(0, num(t.remaining)),
+    elapsed: Math.max(0, num(t.elapsed)),
+    count: Math.max(0, Math.floor(num(t.count))),
+    sid: typeof t.sid === 'string' ? t.sid : '',
+  };
+}
+
+// ================= Banco (roteiros e ajustes salvos) =================
+let db = null;
+let waitingDb = false;
+const dbs = { cfgLoaded: false, cfgDirty: false, cfgWriting: false, cfgTimer: 0, scriptsLoaded: false, loadTimedOut: false, saveTimers: new Map(), dirty: new Set(), writing: new Set() };
+
+function setSaveMsg(t) { const el = $('c-save'); if (el) el.textContent = t; }
+
+function attachDb(d) {
+  db = d;
+  const timer = setTimeout(() => {
+    dbs.loadTimedOut = true;
+    if (!dbs.scriptsLoaded) setSaveMsg('Os roteiros ainda não carregaram. Confira a internet.');
+    lockEditor();
+  }, 10000);
+  db.doc('config/estado').onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) dbs.cfgLoaded = true;
+    if (snap.exists && !snap.metadata.hasPendingWrites && !dbs.cfgDirty) {
+      const data = snap.data() || {};
+      const s = clean(data.settings);
+      if (Object.keys(s).length) applySettings({ ...DEF, ...s });
+      if (typeof data.currentId === 'string' && data.currentId && data.currentId.length <= 120 && data.currentId !== st.currentId) selectLocal(data.currentId);
+    }
+    if (dbs.cfgLoaded && dbs.cfgDirty) flushCfg();
+  }, (e) => console.warn('config', e));
+  db.collection('roteiros').onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) { dbs.scriptsLoaded = true; clearTimeout(timer); if ($('c-save').textContent.startsWith('Os roteiros')) setSaveMsg(''); }
+    for (const ch of snap.docChanges()) {
+      const id = ch.doc.id;
+      if (ch.type === 'removed') { if (!dbs.dirty.has(id)) st.scripts.delete(id); continue; }
+      if (dbs.dirty.has(id)) continue; // há edição local ainda não salva: vale a nossa
+      const data = ch.doc.data() || {};
+      st.scripts.set(id, { id, title: String(data.title ?? '').slice(0, 200), text: typeof data.text === 'string' ? data.text : '', updatedAt: num(data.updatedAt), rev: 0 });
+    }
+    onScripts();
+    lockEditor();
+  }, (e) => { console.warn('roteiros', e); setSaveMsg('Não consegui ler os roteiros salvos.'); dbs.loadTimedOut = true; lockEditor(); });
+}
+
+function persistCfg() {
+  dbs.cfgDirty = true;
+  clearTimeout(dbs.cfgTimer);
+  dbs.cfgTimer = setTimeout(flushCfg, 500);
+}
+async function flushCfg() {
+  if (PUB) { dbs.cfgDirty = false; saveLocal(); return; }
+  if (!db || !dbs.cfgLoaded || dbs.cfgWriting || !dbs.cfgDirty) return;
+  dbs.cfgWriting = true;
+  dbs.cfgDirty = false;
+  try {
+    await db.doc('config/estado').set({ currentId: currentScript().id, settings: { ...st.settings }, updatedAt: Date.now() });
+  } catch (e) { writeError(e); }
+  dbs.cfgWriting = false;
+  if (dbs.cfgDirty) flushCfg();
+}
+
+function queueSave(id) {
+  dbs.dirty.add(id);
+  setSaveMsg('Salvando…');
+  clearTimeout(dbs.saveTimers.get(id));
+  dbs.saveTimers.set(id, setTimeout(() => flushScript(id), 700));
+  pushEstadoSoon();
+}
+async function flushScript(id) {
+  const s = st.scripts.get(id);
+  if (!s) { dbs.dirty.delete(id); return; }
+  if (PUB) { saveLocal(); dbs.dirty.delete(id); setSaveMsg('Salvo neste computador'); return; }
+  if (!db) { setSaveMsg(waitingDb ? 'Conectando ao banco…' : 'Sem banco: entre na sua conta Claude para salvar.'); return; }
+  if (dbs.writing.has(id)) return;
+  const rev = s.rev || 0;
+  dbs.writing.add(id);
+  try {
+    await db.collection('roteiros').doc(id).set({ title: s.title, text: s.text.slice(0, MAX_TEXT), updatedAt: s.updatedAt || Date.now() });
+  } catch (e) {
+    dbs.writing.delete(id);
+    writeError(e, () => flushScript(id));
+    return;
+  }
+  dbs.writing.delete(id);
+  const now = st.scripts.get(id);
+  if (now && (now.rev || 0) !== rev) flushScript(id);
+  else { dbs.dirty.delete(id); if (!dbs.dirty.size) setSaveMsg('Salvo'); }
+}
+function writeError(e, retry) {
+  const code = e && e.code;
+  if (code === 'quota_exceeded') setSaveMsg('O banco encheu: apague roteiros antigos.');
+  else if (code === 'invalid_argument') setSaveMsg('Este acesso não pode salvar (só leitura).');
+  else { setSaveMsg('Não consegui salvar. Tentando de novo…'); if (retry) setTimeout(retry, 3000); }
+}
+
+function lockEditor() {
+  const ed = $('c-texto');
+  const lock = waitingDb || (!!db && !dbs.scriptsLoaded && !dbs.loadTimedOut);
+  ed.readOnly = lock;
+  $('c-titulo').readOnly = lock;
+  ed.placeholder = lock ? 'Carregando roteiros…' : 'Cole ou escreva o roteiro aqui…';
+}
+
+function onScripts() {
+  if (mode === 'controle') { renderLibrary(); renderDoc(false); }
+  if (mode === 'ipad') pRender();
+}
+function selectLocal(id) {
+  if (!id || id === st.currentId) return;
+  st.currentId = id;
+  if (mode === 'controle') { renderLibrary(); renderDoc(true); }
+  if (mode === 'ipad') pRender();
+}
+
+// ================= Ajustes =================
+function applySettings(next) {
+  const anchor = mode === 'ipad' && P.metrics.length ? pAnchor() : null;
+  st.settings = { ...DEF, ...clean(next) };
+  if (mode === 'ipad') {
+    pStyles(); pMeasure();
+    if (anchor) P.offset = pFromAnchor(anchor);
+    pApply(); hudUpdate(); pPresence(true);
+  }
+  if (mode === 'controle') renderSettings();
+}
+let ajAt = 0, ajTimer = 0;
+function emitAjusteSoon() {
+  const run = () => { ajAt = Date.now(); ajTimer = 0; emit('ajuste', { settings: { ...st.settings } }); };
+  const wait = 200 - (Date.now() - ajAt);
+  if (wait <= 0) run(); else if (!ajTimer) ajTimer = setTimeout(run, wait);
+}
+function changeSettings(patch) {
+  const p = clean(patch);
+  if (!Object.keys(p).length) return;
+  applySettings({ ...st.settings, ...p });
+  emitAjusteSoon();
+  persistCfg();
+}
+topicFns.ajuste.push((m) => {
+  if (m.sameTab) return;
+  const s = clean(m.data && m.data.settings);
+  if (!Object.keys(s).length) return;
+  applySettings({ ...st.settings, ...s });
+  if (PUB && mode === 'controle') { saveLocal(); emitAjusteSoon(); } // veio do iPad: guarda e repassa
+});
+
+// ================= Teleprompter =================
+const P = { offset: 0, phase: 'paused', cur: 0, last: 0, elapsed: 0, countEnd: 0, metrics: [], padTop: 0, guideY: 0, lineH: 64, maxOff: 0, drag: null, started: false, raf: 0, sid: null, text: null, presAt: 0, presJson: '' };
+const pStage = $('p-stage'), pScroll = $('p-scroll'), pContent = $('p-content'), pCount = $('p-count');
+
+function pxPerSec() { return (st.settings.speed / 50) * P.lineH; }
+
+function pStyles() {
+  const s = st.settings, v = $('v-ipad');
+  v.style.setProperty('--pf', s.fontSize + 'px');
+  v.style.setProperty('--plh', String(s.lineHeight));
+  v.style.setProperty('--pm', s.margin + '%');
+  v.style.setProperty('--pal', s.align);
+  v.style.setProperty('--pfg', s.textColor);
+  v.style.setProperty('--pbg', s.bgColor);
+  pStage.classList.toggle('mx', s.mirrorX);
+  pStage.classList.toggle('my', s.mirrorY);
+  v.classList.toggle('noguide', !s.showGuide);
+  pContent.classList.toggle('up', s.uppercase);
+}
+function pMeasure() {
+  const vh = pStage.clientHeight || innerHeight;
+  P.lineH = st.settings.fontSize * st.settings.lineHeight;
+  P.guideY = vh * st.settings.guide / 100;
+  P.padTop = Math.max(0, P.guideY - P.lineH / 2);
+  pContent.style.paddingTop = P.padTop + 'px';
+  pContent.style.paddingBottom = vh + 'px';
+  $('p-guide').style.top = P.guideY + 'px';
+  P.metrics = Array.from(pContent.children, (el) => ({ top: el.offsetTop, h: el.offsetHeight }));
+  const last = P.metrics[P.metrics.length - 1];
+  P.maxOff = last ? Math.max(0, last.top + last.h - P.lineH - P.padTop) : 0;
+  P.offset = clamp(P.offset, 0, P.maxOff);
+}
+function pAnchor() {
+  const y = P.offset + P.padTop;
+  let i = 0;
+  for (let k = 0; k < P.metrics.length; k++) { if (P.metrics[k].top <= y + 0.5) i = k; else break; }
+  const m = P.metrics[i];
+  if (!m) return { para: 0, frac: 0 };
+  return { para: i, frac: m.h ? clamp((y - m.top) / m.h, 0, 1) : 0 };
+}
+function pFromAnchor(a) {
+  if (!P.metrics.length) return 0;
+  const m = P.metrics[clamp(a.para, 0, P.metrics.length - 1)];
+  return clamp(m.top + a.frac * m.h - P.padTop, 0, P.maxOff);
+}
+function pApply() { pScroll.style.transform = `translate3d(0,${-P.offset}px,0)`; }
+
+function pRender() {
+  const s = currentScript();
+  const same = s.id === P.sid;
+  if (same && s.text === P.text) return;
+  const a = same ? pAnchor() : { para: 0, frac: 0 };
+  if (!same) { if (P.phase !== 'paused') pSetPhase('paused'); P.elapsed = 0; P.sid = s.id; }
+  P.text = s.text;
+  pContent.innerHTML = parse(s.text).map((b) => `<div class="b ${b.type}">${b.html || '&nbsp;'}</div>`).join('');
+  pMeasure();
+  P.offset = pFromAnchor(a);
+  if (P.phase === 'end' && P.offset < P.maxOff - 1) pSetPhase('paused');
+  pApply();
+  pPresence(true);
+}
+
+function pSetPhase(ph) {
+  P.phase = ph;
+  if (ph !== 'countdown') pCount.hidden = true;
+  hudUpdate();
+  hudShow();
+  pPresence(true);
+}
+function pPlay() {
+  if (P.phase === 'playing' || P.phase === 'countdown') return;
+  if (P.offset >= P.maxOff - 1) { pSetPhase('end'); return; }
+  if (P.offset <= 1 && st.settings.countdown > 0) {
+    P.countEnd = performance.now() + st.settings.countdown * 1000;
+    pCount.textContent = String(st.settings.countdown);
+    pCount.hidden = false;
+    pSetPhase('countdown');
+  } else { P.cur = 0; pSetPhase('playing'); }
+}
+function pPause() { if (P.phase === 'playing' || P.phase === 'countdown') pSetPhase('paused'); }
+function pToggle() { if (P.phase === 'playing' || P.phase === 'countdown') pPause(); else pPlay(); }
+function pTop() { P.offset = 0; P.elapsed = 0; pApply(); pSetPhase('paused'); }
+function pMoved() {
+  if (P.phase === 'end' && P.offset < P.maxOff - 1) pSetPhase('paused');
+  pApply(); pPresence(true);
+}
+function pNudge(lines) { P.offset = clamp(P.offset + lines * P.lineH, 0, P.maxOff); pMoved(); }
+function pJump(para, frac) { P.offset = pFromAnchor({ para, frac }); pMoved(); }
+function pSeek(progress) { P.offset = clamp(progress, 0, 1) * P.maxOff; pMoved(); }
+
+function pPresence(force) {
+  if (mode !== 'ipad') return;
+  const now = performance.now();
+  if (!force && now - P.presAt < 200) return;
+  const a = pAnchor();
+  const sp = pxPerSec() || 1;
+  const tp = {
+    phase: P.phase, para: a.para, frac: Math.round(a.frac * 1000) / 1000,
+    progress: P.maxOff ? Math.round((P.offset / P.maxOff) * 10000) / 10000 : 0,
+    remaining: Math.round((P.maxOff - P.offset) / sp), elapsed: Math.round(P.elapsed),
+    count: P.phase === 'countdown' ? num(pCount.textContent) : 0, sid: P.sid || '',
+  };
+  const json = JSON.stringify(tp);
+  if (json === P.presJson) return;
+  P.presJson = json; P.presAt = now;
+  setPresence({ tp });
+}
+
+function pFrame(t) {
+  const dt = P.last ? Math.min(0.1, (t - P.last) / 1000) : 0;
+  P.last = t;
+  if (P.phase === 'countdown') {
+    const left = P.countEnd - performance.now();
+    if (left <= 0) { P.cur = 0; pSetPhase('playing'); }
+    else {
+      const n = String(Math.ceil(left / 1000));
+      if (pCount.textContent !== n) { pCount.textContent = n; pPresence(true); }
+    }
+  }
+  if (P.phase === 'playing' && !(P.drag && P.drag.active)) {
+    P.cur += (pxPerSec() - P.cur) * Math.min(1, dt * 5);
+    P.offset += P.cur * dt;
+    P.elapsed += dt;
+    if (P.offset >= P.maxOff) { P.offset = P.maxOff; pSetPhase('end'); }
+    pApply();
+    pPresence(false);
+  }
+  P.raf = requestAnimationFrame(pFrame);
+}
+
+function startPrompter() {
+  pStyles();
+  pRender();
+  const a = pAnchor();
+  pMeasure();
+  P.offset = pFromAnchor(a);
+  pApply();
+  $('p-tap').hidden = P.started;
+  hudUpdate(); hudShow();
+  if (!P.raf) { P.last = 0; P.raf = requestAnimationFrame(pFrame); }
+  P.presJson = '';
+  pPresence(true);
+}
+function stopPrompter() {
+  if (P.raf) cancelAnimationFrame(P.raf);
+  P.raf = 0;
+  if (P.phase === 'playing' || P.phase === 'countdown') { P.phase = 'paused'; pCount.hidden = true; }
+  releaseWake();
+}
+
+// HUD do iPad
+let hudTimer = 0;
+function hudShow() {
+  const h = $('p-hud');
+  h.classList.remove('off');
+  clearTimeout(hudTimer);
+  if (P.phase === 'playing' || P.phase === 'countdown') hudTimer = setTimeout(() => h.classList.add('off'), 2500);
+}
+function hudUpdate() {
+  if (mode !== 'ipad') return;
+  const ph = P.phase;
+  $('h-state').textContent = ph === 'playing' ? 'Rodando' : ph === 'countdown' ? 'Começando…' : ph === 'end' ? 'Fim do roteiro' : 'Pausado';
+  $('h-speed').textContent = 'Velocidade ' + st.settings.speed;
+  const ctrls = peersWith('controle').length;
+  const dot = $('h-dot');
+  let txt;
+  if (PUB) $('p-code-msg').textContent = st.live ? 'Conectado ao computador.' : pub.target ? pub.status : '';
+  if (!bus) { txt = 'Sem controle remoto'; dot.className = 'dot'; }
+  else if (!st.live) { txt = (PUB && pub.status) || 'Reconectando…'; dot.className = 'dot bad'; }
+  else if (ctrls) { txt = ctrls > 1 ? `${ctrls} controles conectados` : 'Controle conectado'; dot.className = 'dot ok'; }
+  else { txt = 'Aguardando o computador'; dot.className = 'dot'; }
+  $('h-conn').textContent = txt;
+}
+
+// Tela sempre acesa e tela cheia
+let wake = null;
+async function keepAwake() {
+  if (wake || document.visibilityState !== 'visible') return;
+  try {
+    wake = await navigator.wakeLock.request('screen');
+    wake.addEventListener('release', () => { wake = null; });
+    $('p-warn').hidden = true;
+  } catch { if (lsGet('tp-aviso') !== 'ok') $('p-warn').hidden = false; }
+}
+function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFull() {
+  try {
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const el = document.documentElement;
+    const f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f) { const r = f.call(el); if (r && r.catch) r.catch(() => {}); }
+  } catch {}
+}
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $('h-full').hidden = true;
+document.addEventListener('visibilitychange', () => { if (mode === 'ipad' && P.started && document.visibilityState === 'visible') keepAwake(); });
+
+$('p-tap').addEventListener('click', (e) => {
+  if (e.target.closest('form')) return;
+  if (PUB && !pub.target) { $('p-code').focus(); return; }
+  P.started = true;
+  $('p-tap').hidden = true;
+  keepAwake();
+  if (!fsEl()) toggleFull();
+  hudShow();
+});
+$('p-warn-ok').addEventListener('click', () => { $('p-warn').hidden = true; lsSet('tp-aviso', 'ok'); });
+$('h-full').addEventListener('click', toggleFull);
+$('h-trocar').addEventListener('click', () => setMode('inicio'));
+$('h-top').addEventListener('click', () => { pTop(); });
+$('h-slow').addEventListener('click', () => { changeSettings({ speed: st.settings.speed - 2 }); hudShow(); });
+$('h-fast').addEventListener('click', () => { changeSettings({ speed: st.settings.speed + 2 }); hudShow(); });
+
+// Toque: um toque inicia ou pausa; arrastar move o texto
+pStage.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  P.drag = { id: e.pointerId, y0: e.clientY, off0: P.offset, t0: performance.now(), active: false };
+  try { pStage.setPointerCapture(e.pointerId); } catch {}
+});
+pStage.addEventListener('pointermove', (e) => {
+  const d = P.drag;
+  if (!d || e.pointerId !== d.id) return;
+  const dy = e.clientY - d.y0;
+  if (!d.active && Math.abs(dy) > 12) d.active = true;
+  if (d.active) {
+    const dir = st.settings.mirrorY ? -1 : 1;
+    P.offset = clamp(d.off0 - dy * dir, 0, P.maxOff);
+    if (P.phase === 'end' && P.offset < P.maxOff - 1) pSetPhase('paused');
+    pApply(); pPresence(false);
+  }
+});
+function endDrag(e, cancel) {
+  const d = P.drag;
+  if (!d || e.pointerId !== d.id) return;
+  P.drag = null;
+  if (!cancel && !d.active && performance.now() - d.t0 < 450) pToggle();
+  hudShow(); pPresence(true);
+}
+pStage.addEventListener('pointerup', (e) => endDrag(e, false));
+pStage.addEventListener('pointercancel', (e) => endDrag(e, true));
+pStage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const dir = st.settings.mirrorY ? -1 : 1;
+  P.offset = clamp(P.offset + e.deltaY * dir, 0, P.maxOff);
+  pMoved();
+}, { passive: false });
+addEventListener('resize', () => {
+  if (mode !== 'ipad') return;
+  const a = pAnchor(); pMeasure(); P.offset = pFromAnchor(a); pApply(); pPresence(true);
+});
+
+// Comandos que chegam do controle
+topicFns.cmd.push((m) => {
+  if (m.sameTab || mode !== 'ipad') return;
+  const d = m.data && typeof m.data === 'object' ? m.data : {};
+  switch (d.type) {
+    case 'play': pPlay(); break;
+    case 'pause': pPause(); break;
+    case 'top': pTop(); break;
+    case 'nudge': pNudge(clamp(num(d.lines), -50, 50)); break;
+    case 'jump': pJump(Math.max(0, Math.floor(num(d.para))), clamp(num(d.frac), 0, 1)); break;
+    case 'seek': pSeek(num(d.progress)); break;
+    case 'select': if (!PUB && typeof d.id === 'string' && d.id.length <= 120) selectLocal(d.id); break;
+  }
+});
+
+// ================= Controle =================
+const want = { v: null, tries: 0, timer: 0 };
+function running(tp) { return !!tp && (tp.phase === 'playing' || tp.phase === 'countdown'); }
+function sendWant(play) {
+  clearTimeout(want.timer);
+  want.v = play; want.tries = 0;
+  const go = () => {
+    emit('cmd', { type: play ? 'play' : 'pause' });
+    want.tries++;
+    want.timer = setTimeout(() => {
+      const tp = tpOf(ipadPeer());
+      const ok = tp && (play ? tp.phase !== 'paused' : !running(tp));
+      if (ok || !tp || want.tries >= 4) { want.v = null; renderTransport(); }
+      else go();
+    }, 700);
+  };
+  go();
+  renderTransport();
+}
+function cToggle() {
+  const tp = tpOf(ipadPeer());
+  const now = want.v !== null ? want.v : running(tp);
+  sendWant(!now);
+}
+
+let fNow = -1, fUserScroll = 0, fAnim = 0;
+// Rola só a caixa do texto (a rolagem suave do navegador arrastava a página junto)
+function followScroll(box, target) {
+  cancelAnimationFrame(fAnim);
+  const from = box.scrollTop, dist = target - from, t0 = performance.now();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(dist) < 2) { box.scrollTop = target; return; }
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 350);
+    box.scrollTop = from + dist * (1 - (1 - k) ** 3);
+    if (k < 1) fAnim = requestAnimationFrame(step);
+  };
+  fAnim = requestAnimationFrame(step);
+}
+function followMark(para, frac) {
+  const box = $('c-seguir');
+  if (box.hidden) return;
+  const kids = box.children;
+  if (para !== fNow) {
+    for (let i = 0; i < kids.length; i++) { kids[i].classList.toggle('done', i < para); kids[i].classList.toggle('now', i === para); }
+    fNow = para;
+    if (Date.now() - fUserScroll > 4000 && kids[para]) {
+      const k = kids[para];
+      followScroll(box, Math.max(0, k.offsetTop - box.clientHeight / 2 + k.offsetHeight / 2));
+    }
+  }
+  if (kids[para]) kids[para].style.setProperty('--f', (frac * 100).toFixed(1) + '%');
+}
+
+function renderTransport() {
+  if (mode !== 'controle') return;
+  const peer = ipadPeer();
+  const tp = tpOf(peer);
+  if (want.v !== null && tp && (want.v ? tp.phase !== 'paused' : !running(tp))) { clearTimeout(want.timer); want.v = null; }
+  const on = want.v !== null ? want.v : running(tp);
+  $('c-play').classList.toggle('on', on);
+  $('c-ico').innerHTML = on ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M6 4l14 8-14 8z"/>';
+  $('c-play-l').textContent = tp && tp.phase === 'countdown' && tp.count ? `Começa em ${tp.count}` : on ? 'Pausar' : 'Iniciar';
+  const msg = $('c-msg');
+  let m = '', alert = false;
+  if (!bus) { m = 'O controle remoto não está disponível neste navegador.'; alert = true; }
+  else if (!peer) m = PUB ? 'Nenhum iPad conectado. Clique em Conectar iPad para ver o QR code e o link.' : 'Nenhum teleprompter aberto. Abra este link no iPad e toque em Teleprompter.';
+  else if (tp && tp.phase === 'end') m = 'Chegou ao fim do roteiro. Toque em Início para recomeçar.';
+  else if (want.v !== null) m = 'Enviando para o iPad…';
+  msg.textContent = m;
+  msg.classList.toggle('alert', alert);
+  const s = currentScript();
+  if (tp) {
+    $('c-el').textContent = fmt(tp.elapsed);
+    $('c-rest').textContent = fmt(tp.remaining);
+    $('c-rest-l').textContent = 'restante no ritmo atual';
+    $('c-fill').style.setProperty('--p', (tp.progress * 100).toFixed(2) + '%');
+    if (tp.sid === s.id) followMark(tp.para, tp.frac);
+  } else {
+    $('c-el').textContent = '0:00';
+    $('c-rest').textContent = '≈' + fmt((countWords(s.text) / 150) * 60);
+    $('c-rest-l').textContent = 'de leitura a 150 palavras/min';
+    $('c-fill').style.setProperty('--p', '0%');
+  }
+  $('c-bar').classList.toggle('on', on);
+}
+
+function renderConn() {
+  if (mode === 'ipad') { hudUpdate(); return; }
+  if (mode !== 'controle') return;
+  const dot = $('c-dot');
+  const n = peersWith('ipad').length;
+  let t;
+  if (!bus) { t = waitingDb ? 'Conectando…' : 'Sem conexão ao vivo'; dot.className = 'dot bad'; }
+  else if (!st.live) { t = (PUB && pub.status) || 'Reconectando…'; dot.className = 'dot bad'; }
+  else if (n) { t = n > 1 ? `${n} teleprompters conectados` : 'Teleprompter conectado'; dot.className = 'dot ok'; }
+  else { t = bus.kind === 'local' ? 'Aguardando teleprompter (modo local)' : 'Aguardando o iPad'; dot.className = 'dot'; }
+  $('c-conn').textContent = t;
+}
+
+function renderLibrary() {
+  const sel = $('c-lista');
+  const list = [...st.scripts.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  const cur = currentScript();
+  if (cur.local) list.unshift(cur);
+  sel.textContent = '';
+  for (const s of list) {
+    const o = document.createElement('option');
+    o.value = s.id;
+    o.textContent = (s.title || 'Sem título') + (s.local ? ' (não salvo)' : '');
+    sel.append(o);
+  }
+  sel.value = cur.id;
+  $('c-excluir').disabled = !!cur.local;
+}
+
+function renderDoc(force) {
+  const s = currentScript();
+  const ed = $('c-texto'), ti = $('c-titulo');
+  const pending = dbs.dirty.has(s.id);
+  if (force || (document.activeElement !== ed && !pending)) { if (ed.value !== s.text) ed.value = s.text; }
+  if (force || (document.activeElement !== ti && !pending)) { if (ti.value !== s.title) ti.value = s.title; }
+  renderDocExtras();
+}
+let extrasTimer = 0;
+function renderDocExtras() {
+  const s = currentScript();
+  const blocks = parse(s.text);
+  const chips = $('c-secoes');
+  chips.textContent = '';
+  blocks.forEach((b, i) => {
+    if (b.type !== 'section' || !b.title) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = b.title.replace(/\*\*/g, '');
+    btn.dataset.i = String(i);
+    btn.title = 'Pular para esta seção no teleprompter';
+    chips.append(btn);
+  });
+  const w = countWords(s.text);
+  $('c-conta').textContent = `${w} ${w === 1 ? 'palavra' : 'palavras'} · ≈ ${fmt((w / 150) * 60)} de leitura`;
+  if (!$('c-seguir').hidden) renderFollow(blocks);
+  renderTransport();
+}
+function renderFollow(blocks) {
+  const box = $('c-seguir');
+  box.innerHTML = (blocks || parse(currentScript().text)).map((b, i) => `<div class="fb ${b.type}" data-i="${i}">${b.html || '&nbsp;'}</div>`).join('');
+  fNow = -1;
+}
+
+function renderSettings() {
+  if (mode !== 'controle') return;
+  const s = st.settings;
+  const setR = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = String(v); };
+  setR('c-speed', s.speed); $('c-speed-v').textContent = String(s.speed);
+  setR('c-font', s.fontSize); $('o-font').textContent = s.fontSize + ' px';
+  setR('c-lh', s.lineHeight); $('o-lh').textContent = s.lineHeight.toFixed(2);
+  setR('c-margin', s.margin); $('o-margin').textContent = s.margin + '%';
+  setR('c-guide', s.guide); $('o-guide').textContent = s.guide + '%';
+  document.querySelectorAll('[data-seg]').forEach((g) => {
+    const k = g.dataset.seg;
+    g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(String(s[k]) === b.dataset.v)));
+  });
+  document.querySelectorAll('[data-tog]').forEach((b) => b.setAttribute('aria-pressed', String(!!s[b.dataset.tog])));
+  document.querySelectorAll('[data-fg]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fg === s.textColor && b.dataset.bg === s.bgColor)));
+  $('c-fg').value = s.textColor;
+  $('c-bg').value = s.bgColor;
+}
+
+function setTab(t) {
+  const edit = t === 'editar';
+  $('t-editar').setAttribute('aria-selected', String(edit));
+  $('t-seguir').setAttribute('aria-selected', String(!edit));
+  $('c-texto').hidden = !edit;
+  $('c-seguir').hidden = edit;
+  lsSet('tp-aba', t);
+  if (!edit) { renderFollow(); renderTransport(); }
+}
+
+function editable() {
+  let s = currentScript();
+  if (s.local) {
+    s = { id: SAMPLE.id, title: SAMPLE.title, text: SAMPLE.text, updatedAt: Date.now(), rev: 0 };
+    st.scripts.set(s.id, s);
+    st.currentId = s.id;
+    persistCfg();
+    renderLibrary();
+  }
+  return s;
+}
+function selectScript(id) {
+  for (const k of dbs.dirty) { clearTimeout(dbs.saveTimers.get(k)); flushScript(k); }
+  selectLocal(id);
+  if (mode === 'controle') { renderLibrary(); renderDoc(true); }
+  persistCfg();
+  emit('cmd', { type: 'select', id });
+  pushEstadoSoon();
+}
+function newScript() {
+  const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  st.scripts.set(id, { id, title: 'Novo roteiro', text: '', updatedAt: Date.now(), rev: 1 });
+  selectScript(id);
+  queueSave(id);
+  setTab('editar');
+  $('c-titulo').focus();
+  $('c-titulo').select();
+}
+function askConfirm(text) {
+  const d = $('dlg');
+  $('dlg-t').textContent = text;
+  return new Promise((res) => {
+    const done = (v) => { d.close(); $('dlg-yes').onclick = null; $('dlg-no').onclick = null; res(v); };
+    $('dlg-yes').onclick = () => done(true);
+    $('dlg-no').onclick = () => done(false);
+    d.oncancel = () => res(false);
+    try { d.showModal(); } catch { res(false); }
+  });
+}
+async function delScript() {
+  const s = currentScript();
+  if (s.local) return;
+  if (!(await askConfirm(`Excluir o roteiro “${s.title || 'Sem título'}”? Não dá para desfazer.`))) return;
+  st.scripts.delete(s.id);
+  dbs.dirty.delete(s.id);
+  clearTimeout(dbs.saveTimers.get(s.id));
+  if (db) db.collection('roteiros').doc(s.id).delete().catch((e) => writeError(e));
+  const n = newest();
+  selectScript(n ? n.id : SAMPLE.id);
+}
+
+// Eventos do controle
+$('c-play').addEventListener('click', cToggle);
+$('c-top').addEventListener('click', () => emit('cmd', { type: 'top' }));
+$('c-back').addEventListener('click', () => emit('cmd', { type: 'nudge', lines: -2 }));
+$('c-fwd').addEventListener('click', () => emit('cmd', { type: 'nudge', lines: 2 }));
+$('c-bar').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  emit('cmd', { type: 'seek', progress: clamp((e.clientX - r.left) / r.width, 0, 1) });
+});
+$('c-slow').addEventListener('click', () => changeSettings({ speed: st.settings.speed - 1 }));
+$('c-fast').addEventListener('click', () => changeSettings({ speed: st.settings.speed + 1 }));
+for (const [id, k] of [['c-speed', 'speed'], ['c-font', 'fontSize'], ['c-lh', 'lineHeight'], ['c-margin', 'margin'], ['c-guide', 'guide']]) {
+  const el = $(id);
+  el.addEventListener('input', () => changeSettings({ [k]: Number(el.value) }));
+  el.addEventListener('change', () => { if (el.matches(':hover')) el.blur(); });
+}
+document.querySelectorAll('[data-seg] button').forEach((b) => b.addEventListener('click', () => {
+  const k = b.closest('[data-seg]').dataset.seg;
+  changeSettings({ [k]: k === 'countdown' ? Number(b.dataset.v) : b.dataset.v });
+}));
+document.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => changeSettings({ [b.dataset.tog]: !st.settings[b.dataset.tog] })));
+document.querySelectorAll('[data-fg]').forEach((b) => b.addEventListener('click', () => changeSettings({ textColor: b.dataset.fg, bgColor: b.dataset.bg })));
+$('c-fg').addEventListener('input', (e) => changeSettings({ textColor: e.target.value }));
+$('c-bg').addEventListener('input', (e) => changeSettings({ bgColor: e.target.value }));
+$('c-lista').addEventListener('change', (e) => selectScript(e.target.value));
+$('c-novo').addEventListener('click', newScript);
+$('c-excluir').addEventListener('click', delScript);
+$('c-trocar').addEventListener('click', () => setMode('inicio'));
+$('t-editar').addEventListener('click', () => setTab('editar'));
+$('t-seguir').addEventListener('click', () => setTab('seguir'));
+$('c-texto').addEventListener('input', (e) => {
+  const s = editable();
+  s.text = e.target.value.slice(0, MAX_TEXT);
+  if (e.target.value.length > MAX_TEXT) setSaveMsg('Texto longo demais: o final não será salvo.');
+  s.rev = (s.rev || 0) + 1;
+  s.updatedAt = Date.now();
+  queueSave(s.id);
+  clearTimeout(extrasTimer);
+  extrasTimer = setTimeout(renderDocExtras, 250);
+});
+$('c-titulo').addEventListener('input', (e) => {
+  const s = editable();
+  s.title = e.target.value.slice(0, 200);
+  s.rev = (s.rev || 0) + 1;
+  s.updatedAt = Date.now();
+  queueSave(s.id);
+  renderLibrary();
+});
+$('c-texto').addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+$('c-texto').addEventListener('drop', async (e) => {
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  e.preventDefault();
+  if (!/^text\/|\.(txt|md|markdown)$/i.test(f.type || f.name)) { setSaveMsg('Solte um arquivo .txt ou .md'); return; }
+  const text = await f.text();
+  const ed = $('c-texto');
+  ed.value = ed.value.trim() ? ed.value.replace(/\s*$/, '\n\n') + text : text;
+  ed.dispatchEvent(new Event('input'));
+});
+$('c-secoes').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-i]');
+  if (b) emit('cmd', { type: 'jump', para: Number(b.dataset.i), frac: 0 });
+});
+$('c-seguir').addEventListener('click', (e) => {
+  const b = e.target.closest('.fb');
+  if (b) emit('cmd', { type: 'jump', para: Number(b.dataset.i), frac: 0 });
+});
+for (const ev of ['wheel', 'touchmove']) $('c-seguir').addEventListener(ev, () => { fUserScroll = Date.now(); }, { passive: true });
+// Botões não ficam com o foco depois do clique, para a barra de espaço continuar sendo play/pausa
+document.addEventListener('mousedown', (e) => { if (e.target.closest('button') && !e.target.closest('dialog')) e.preventDefault(); });
+
+// ================= Teclado =================
+function act(a, n) {
+  if (mode === 'ipad') {
+    if (a === 'toggle') pToggle();
+    else if (a === 'top') pTop();
+    else if (a === 'nudge') pNudge(n);
+    hudShow();
+    return;
+  }
+  if (a === 'toggle') cToggle();
+  else if (a === 'top') emit('cmd', { type: 'top' });
+  else if (a === 'nudge') emit('cmd', { type: 'nudge', lines: n });
+}
+addEventListener('keydown', (e) => {
+  if (mode === 'inicio' || $('dlg').open || $('qr-dlg').open) return;
+  if (mode === 'ipad' && !P.started) { if (e.target.tagName !== 'INPUT' && [' ', 'Enter', 'PageDown'].includes(e.key)) { e.preventDefault(); $('p-tap').click(); } return; }
+  const t = e.target;
+  const tag = t && t.tagName;
+  const typing = tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable) || (tag === 'INPUT' && !['range', 'button', 'color', 'checkbox'].includes(t.type));
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); act('toggle'); return; }
+  if (typing) { if (e.key === 'Escape') t.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const onRange = tag === 'INPUT' && t.type === 'range';
+  const step = e.shiftKey ? 5 : 1;
+  switch (e.key) {
+    case ' ': case 'PageDown': case 'k': case 'K': case 'MediaPlayPause': act('toggle'); break;
+    case 'Enter': if (mode !== 'ipad' && tag === 'BUTTON') return; act('toggle'); break;
+    case 'ArrowUp': if (onRange) return; changeSettings({ speed: st.settings.speed + step }); break;
+    case 'ArrowDown': if (onRange) return; changeSettings({ speed: st.settings.speed - step }); break;
+    case 'ArrowLeft': if (onRange) return; act('nudge', -2); break;
+    case 'PageUp': act('nudge', -2); break;
+    case 'ArrowRight': if (onRange) return; act('nudge', 2); break;
+    case 'Home': case '0': act('top'); break;
+    case 'm': case 'M': changeSettings({ mirrorX: !st.settings.mirrorX }); break;
+    case '+': case '=': changeSettings({ fontSize: st.settings.fontSize + 4 }); break;
+    case '-': case '_': changeSettings({ fontSize: st.settings.fontSize - 4 }); break;
+    case 'f': case 'F': if (mode === 'ipad') toggleFull(); else return; break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+// ================= Link aberto: o computador é a central e o iPad conecta direto nele =================
+const pub = { peer: null, conns: new Map(), hub: null, code: '', target: '', retry: 0, dialT: 0, lastData: 0, status: '', lib: null, qr: null };
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = () => res(); s.onerror = () => rej(new Error('não carregou ' + src));
+    document.head.append(s);
+  });
+}
+function peerLib() {
+  if (!pub.lib) pub.lib = loadScript('https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js').catch((e) => { pub.lib = null; throw e; });
+  return pub.lib;
+}
+function newCode() {
+  const a = new Uint32Array(8);
+  crypto.getRandomValues(a);
+  return Array.from(a, (n) => CODE_ABC[n % CODE_ABC.length]).join('');
+}
+function normCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+function showCode(c) { return c && c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c || ''; }
+function ipadLink() { return location.origin + location.pathname + '#ipad-' + pub.code; }
+
+function saveLocal() {
+  if (!PUB || mode !== 'controle') return;
+  try {
+    localStorage.setItem('tp-dados', JSON.stringify({
+      scripts: [...st.scripts.values()].map(({ id, title, text, updatedAt }) => ({ id, title, text, updatedAt })),
+      currentId: currentScript().id, settings: st.settings,
+    }));
+  } catch { setSaveMsg('Não consegui salvar neste navegador.'); }
+}
+function loadLocal() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem('tp-dados') || 'null'); } catch {}
+  if (!d || typeof d !== 'object') return;
+  st.settings = { ...DEF, ...clean(d.settings) };
+  for (const s of Array.isArray(d.scripts) ? d.scripts : []) {
+    if (!s || typeof s.id !== 'string' || s.id.length > 120) continue;
+    st.scripts.set(s.id, { id: s.id, title: String(s.title ?? '').slice(0, 200), text: typeof s.text === 'string' ? s.text.slice(0, MAX_TEXT) : '', updatedAt: num(s.updatedAt), rev: 0 });
+  }
+  if (typeof d.currentId === 'string') st.currentId = d.currentId;
+}
+
+function pubSend(conn, m) { try { if (conn && conn.open) conn.send(m); } catch {} }
+function pubBroadcast(m, except) { for (const c of pub.conns.values()) if (c.conn.peer !== except) pubSend(c.conn, m); }
+function estadoMsg() {
+  const s = currentScript();
+  return { t: 'estado', settings: { ...st.settings }, script: { id: s.id, title: s.title, text: s.text } };
+}
+let estadoTimer = 0;
+function pushEstadoSoon() {
+  if (!PUB || mode !== 'controle') return;
+  clearTimeout(estadoTimer);
+  estadoTimer = setTimeout(() => pubBroadcast(estadoMsg()), 250);
+}
+function pubPeers() {
+  setPeers([...pub.conns.values()].map((c) => ({ peer: c.conn.peer, presence: c.presence, updatedAt: c.updatedAt, sameTab: false, isMe: false })));
+}
+function pubClose() {
+  clearTimeout(pub.retry); clearTimeout(pub.dialT);
+  for (const c of pub.conns.values()) { try { c.conn.close(); } catch {} }
+  pub.conns.clear();
+  if (pub.hub) { const h = pub.hub; pub.hub = null; try { h.close(); } catch {} }
+  if (pub.peer) { const p = pub.peer; pub.peer = null; try { p.destroy(); } catch {} }
+  bus = null; st.live = false; st.peers = [];
+}
+
+// Computador (Controle): abre a central com o código dele
+async function pubStartControl() {
+  pubClose();
+  pub.code = normCode(lsGet('tp-codigo'));
+  const first = pub.code.length < 6;
+  if (first) { pub.code = newCode(); lsSet('tp-codigo', pub.code); }
+  $('c-code').textContent = showCode(pub.code);
+  bus = {
+    kind: 'peer',
+    emit(t, d) { pubBroadcast({ t: 'ev', topic: t, data: d }); return Promise.resolve(); },
+    presence() { pubBroadcast({ t: 'pres', p: myPresence }); return Promise.resolve(); },
+  };
+  pub.status = 'Conectando…'; renderConn(); renderTransport();
+  if (first) setTimeout(() => { if (mode === 'controle' && !peersWith('ipad').length) openQr(); }, 600);
+  try { await peerLib(); } catch {
+    pub.status = 'Não consegui carregar a conexão. Confira a internet.'; renderConn();
+    pub.retry = setTimeout(() => { if (mode === 'controle') pubStartControl(); }, 5000);
+    return;
+  }
+  if (mode !== 'controle' || !bus) return;
+  const peer = new window.Peer(PEER_PREFIX + pub.code.toLowerCase(), { debug: 0 });
+  pub.peer = peer;
+  peer.on('open', () => { if (pub.peer !== peer) return; st.live = true; pub.status = ''; renderConn(); renderTransport(); });
+  peer.on('connection', (conn) => {
+    conn.on('open', () => {
+      pub.conns.set(conn.peer, { conn, presence: {}, updatedAt: Date.now(), seen: Date.now() });
+      pubSend(conn, { t: 'pres', p: myPresence });
+      pubSend(conn, estadoMsg());
+      pubPeers();
+    });
+    conn.on('data', (m) => pubFromIpad(conn, m));
+    const gone = () => { const c = pub.conns.get(conn.peer); if (c && c.conn === conn) { pub.conns.delete(conn.peer); pubPeers(); } };
+    conn.on('close', gone);
+    conn.on('error', gone);
+  });
+  peer.on('disconnected', () => {
+    if (pub.peer !== peer) return;
+    st.live = false; pub.status = 'Reconectando…'; renderConn();
+    setTimeout(() => { if (pub.peer === peer && !peer.destroyed) { try { peer.reconnect(); } catch {} } }, 2000);
+  });
+  peer.on('error', (err) => {
+    if (pub.peer !== peer) return;
+    const type = err && err.type;
+    if (type === 'peer-unavailable') return;
+    st.live = false;
+    pub.status = type === 'unavailable-id' ? 'Este Controle já está aberto em outra aba. Feche a outra ou aguarde…' : 'Sem conexão. Tentando de novo…';
+    renderConn();
+    clearTimeout(pub.retry);
+    pub.retry = setTimeout(() => { if (mode === 'controle') pubStartControl(); }, 5000);
+  });
+}
+function pubFromIpad(conn, m) {
+  const c = pub.conns.get(conn.peer);
+  if (!c || !m || typeof m !== 'object') return;
+  c.seen = Date.now();
+  if (m.t === 'pres' && m.p && typeof m.p === 'object') {
+    c.presence = { role: m.p.role === 'ipad' ? 'ipad' : 'outro', tp: m.p.tp && typeof m.p.tp === 'object' ? m.p.tp : null };
+    c.updatedAt = Date.now();
+    pubPeers();
+  } else if (m.t === 'ev' && m.topic === 'ajuste') deliver({ topic: 'ajuste', data: m.data, sameTab: false });
+  else if (m.t === 'ping') pubSend(conn, { t: 'pong' });
+}
+
+// iPad (Teleprompter): conecta na central pelo código
+async function pubStartIpad() {
+  pubClose();
+  bus = {
+    kind: 'peer',
+    emit(t, d) { if (t === 'ajuste') pubSend(pub.hub, { t: 'ev', topic: t, data: d }); return Promise.resolve(); },
+    presence() { pubSend(pub.hub, { t: 'pres', p: myPresence }); return Promise.resolve(); },
+  };
+  renderCodeForm();
+  if (!pub.target) { pub.status = 'Digite o código que aparece no computador.'; renderConn(); return; }
+  pub.status = 'Procurando o computador…'; renderConn();
+  try { await peerLib(); } catch {
+    pub.status = 'Não consegui carregar a conexão. Confira a internet.'; renderConn();
+    pub.retry = setTimeout(() => { if (mode === 'ipad') pubStartIpad(); }, 5000);
+    return;
+  }
+  if (mode !== 'ipad' || !bus) return;
+  const peer = new window.Peer({ debug: 0 });
+  pub.peer = peer;
+  peer.on('open', () => { if (pub.peer === peer) pubDial(); });
+  peer.on('disconnected', () => setTimeout(() => { if (pub.peer === peer && !peer.destroyed) { try { peer.reconnect(); } catch {} } }, 2000));
+  peer.on('error', (err) => {
+    if (pub.peer !== peer) return;
+    const type = err && err.type;
+    clearTimeout(pub.retry);
+    if (type === 'peer-unavailable') {
+      pub.status = 'Computador não encontrado. Confira o código e se o Controle está aberto nele.';
+      renderConn();
+      pub.retry = setTimeout(pubDial, 3000);
+    } else {
+      pub.status = 'Sem conexão. Tentando de novo…';
+      renderConn();
+      pub.retry = setTimeout(() => { if (mode === 'ipad') pubStartIpad(); }, 4000);
+    }
+  });
+}
+function pubDial() {
+  const peer = pub.peer;
+  if (!peer || peer.destroyed || !peer.open || mode !== 'ipad') return;
+  if (pub.hub) { const old = pub.hub; pub.hub = null; try { old.close(); } catch {} }
+  const conn = peer.connect(PEER_PREFIX + pub.target.toLowerCase(), { reliable: true });
+  pub.hub = conn;
+  clearTimeout(pub.dialT);
+  pub.dialT = setTimeout(() => { if (pub.hub === conn && !conn.open) pubDial(); }, 12000);
+  conn.on('open', () => {
+    if (pub.hub !== conn) return;
+    pub.lastData = Date.now(); st.live = true; pub.status = '';
+    pubSend(conn, { t: 'pres', p: myPresence });
+    renderConn();
+  });
+  conn.on('data', (m) => { if (pub.hub !== conn) return; pub.lastData = Date.now(); pubFromHub(m); });
+  const lost = () => {
+    if (pub.hub !== conn) return;
+    pub.hub = null; st.live = false; setPeers([]);
+    pub.status = 'A conexão caiu. Reconectando…'; renderConn();
+    clearTimeout(pub.retry); pub.retry = setTimeout(pubDial, 2000);
+  };
+  conn.on('close', lost);
+  conn.on('error', lost);
+}
+function pubFromHub(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'ev' && (m.topic === 'cmd' || m.topic === 'ajuste')) deliver({ topic: m.topic, data: m.data, sameTab: false });
+  else if (m.t === 'pres') setPeers([{ peer: 'computador', presence: { role: 'controle' }, updatedAt: Date.now(), sameTab: false }]);
+  else if (m.t === 'estado') {
+    const sc = m.script;
+    if (sc && typeof sc.id === 'string' && sc.id.length <= 120) {
+      st.scripts = new Map([[sc.id, { id: sc.id, title: String(sc.title ?? '').slice(0, 200), text: typeof sc.text === 'string' ? sc.text.slice(0, MAX_TEXT) : '', updatedAt: Date.now(), rev: 0 }]]);
+      st.currentId = sc.id;
+    }
+    applySettings({ ...DEF, ...clean(m.settings) });
+    if (mode === 'ipad') pRender();
+  }
+}
+// Sinal de vida: se a conexão morrer calada, reconecta
+setInterval(() => {
+  if (!PUB) return;
+  const now = Date.now();
+  if (mode === 'ipad' && pub.hub && pub.hub.open) {
+    pubSend(pub.hub, { t: 'ping' });
+    if (now - pub.lastData > 16000) {
+      const c = pub.hub; pub.hub = null;
+      try { c.close(); } catch {}
+      st.live = false; setPeers([]); pub.status = 'A conexão caiu. Reconectando…'; renderConn();
+      pubDial();
+    }
+  }
+  if (mode === 'controle') {
+    let gone = false;
+    for (const [id, c] of pub.conns) if (now - c.seen > 20000) { try { c.conn.close(); } catch {} pub.conns.delete(id); gone = true; }
+    if (gone) pubPeers();
+  }
+}, 5000);
+
+function renderCodeForm() {
+  $('p-code-form').hidden = !PUB;
+  if (!PUB) return;
+  if (document.activeElement !== $('p-code')) $('p-code').value = showCode(pub.target);
+  $('p-go').hidden = !pub.target;
+}
+$('p-code-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const c = normCode($('p-code').value);
+  if (c.length < 6) { $('p-code-msg').textContent = 'O código tem 8 letras e números, como ABCD-1234.'; return; }
+  pub.target = c;
+  lsSet('tp-codigo-ipad', c);
+  $('p-code').blur();
+  try { history.replaceState(null, '', '#ipad-' + c); } catch {}
+  pubStartIpad();
+});
+
+// Janela do QR code no Controle
+async function openQr() {
+  const d = $('qr-dlg');
+  const link = ipadLink();
+  $('qr-code').textContent = showCode(pub.code);
+  $('qr-link').textContent = link.replace(/^https?:\/\//, '');
+  $('qr-link').href = link;
+  $('qr-copy').textContent = 'Copiar link';
+  if (!d.open) { try { d.showModal(); } catch { return; } }
+  const box = $('qr-img');
+  box.textContent = 'Gerando o QR code…';
+  try {
+    if (!pub.qr) pub.qr = loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js').catch((e) => { pub.qr = null; throw e; });
+    await pub.qr;
+    const qr = window.qrcode(0, 'M');
+    qr.addData(link);
+    qr.make();
+    box.innerHTML = qr.createSvgTag(6, 2);
+  } catch { box.textContent = 'Não consegui gerar o QR code. Use o link abaixo.'; }
+}
+$('c-qr').addEventListener('click', openQr);
+$('qr-close').addEventListener('click', () => $('qr-dlg').close());
+$('qr-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(ipadLink()); $('qr-copy').textContent = 'Copiado'; }
+  catch { $('qr-copy').textContent = 'Selecione o link acima'; }
+});
+$('qr-new').addEventListener('click', async () => {
+  lsSet('tp-codigo', newCode());
+  await pubStartControl();
+  openQr();
+});
+
+// ================= Modos =================
+function setMode(m, remember = true) {
+  if (m !== 'inicio' && !MODES.includes(m)) m = 'inicio';
+  const prev = mode;
+  mode = m;
+  $('v-inicio').hidden = m !== 'inicio';
+  $('v-ipad').hidden = m !== 'ipad';
+  $('v-controle').hidden = m !== 'controle';
+  if (remember) lsSet('tp-modo', m === 'inicio' ? '' : m);
+  const h = m === 'inicio' ? '' : m === 'ipad' && PUB && pub.target ? 'ipad-' + pub.target : m;
+  if (location.hash.slice(1) !== h) location.hash = h;
+  if (prev === 'ipad' && m !== 'ipad') { stopPrompter(); setPresence({ tp: null }); }
+  setPresence({ role: m });
+  if (PUB && prev !== m) {
+    if (m === 'controle') pubStartControl();
+    else if (m === 'ipad') pubStartIpad();
+    else pubClose();
+  }
+  if (m === 'ipad') startPrompter();
+  if (m === 'controle') {
+    $('c-pub').hidden = !PUB;
+    renderSettings(); renderLibrary(); renderDoc(true); renderConn(); lockEditor();
+    setTab(lsGet('tp-aba') === 'seguir' ? 'seguir' : 'editar');
+  }
+  if (m === 'inicio') {
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    $('pick-ipad').classList.toggle('sug', coarse);
+    $('pick-controle').classList.toggle('sug', !coarse);
+  }
+}
+$('pick-ipad').addEventListener('click', () => setMode('ipad'));
+$('pick-controle').addEventListener('click', () => setMode('controle'));
+function parseHash() {
+  const m = location.hash.slice(1).match(/^(ipad|controle)(?:-([A-Za-z0-9]{6,12}))?$/);
+  return m ? { mode: m[1], code: m[2] ? normCode(m[2]) : '' } : null;
+}
+addEventListener('hashchange', () => {
+  const h = parseHash();
+  if (!h) return;
+  if (PUB && h.mode === 'ipad' && h.code && h.code !== pub.target) {
+    pub.target = h.code;
+    lsSet('tp-codigo-ipad', h.code);
+    if (mode === 'ipad') { pubStartIpad(); return; }
+  }
+  if (h.mode !== mode) setMode(h.mode);
+});
+
+// ================= Início =================
+const h0 = parseHash();
+if (PUB) {
+  loadLocal();
+  pub.target = (h0 && h0.mode === 'ipad' && h0.code) || normCode(lsGet('tp-codigo-ipad'));
+  if (h0 && h0.code) lsSet('tp-codigo-ipad', h0.code);
+  $('lede').textContent = 'Abra esta página no computador e escolha Controle. Ele mostra um QR code e um link para o iPad, que pode ser de qualquer pessoa: não precisa de conta nem de estar na mesma rede.';
+  $('pick-small').textContent = 'Os roteiros ficam salvos no navegador do computador que está no Controle.';
+}
+const saved = lsGet('tp-modo');
+setMode(h0 ? h0.mode : MODES.includes(saved) ? saved : 'inicio', false);
+
+const use = CL ? (n) => window.claude.use(n) : null;
+if (use) {
+  waitingDb = true;
+  lockEditor();
+  attachLocal(); // abas do mesmo navegador já conversam enquanto a sala conecta
+  use('room').then((r) => { if (r) attachRoom(r); renderConn(); }).catch(() => {});
+  use('db').then((d) => {
+    waitingDb = false;
+    if (d) attachDb(d); else setSaveMsg('Entre na sua conta Claude para salvar os roteiros.');
+    lockEditor(); renderConn();
+  }).catch(() => { waitingDb = false; lockEditor(); });
+} else {
+  setSaveMsg('Salvo neste computador');
+}
+}
+</script>
+</body>
+</html>
