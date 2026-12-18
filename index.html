@@ -168,6 +168,9 @@ dialog div{display:flex;gap:8px;justify-content:flex-end}
 #p-code-form input{flex:1;min-height:52px;font:800 24px/1 var(--font);letter-spacing:.06em;text-transform:uppercase;background:#111;color:#fff;border:2px solid #fff;padding:0 12px;border-radius:0}
 #p-code-form button{border-color:#fff;color:#fff;min-height:52px}
 #p-code-msg{display:block;min-height:1.4em;margin-top:8px;color:#bdbdbd;font-size:15px}
+#p-tap .p-alt{margin-top:28px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#p-tap .p-alt button{border-color:#666;color:#d6d6d6;background:transparent;min-height:46px;font-size:16px}
+#p-tap .p-alt button:hover{background:#1a1a1a}
 @media(prefers-reduced-motion:reduce){#p-hud{transition:none}}
 </style>
 </head>
@@ -236,7 +239,7 @@ dialog div{display:flex;gap:8px;justify-content:flex-end}
     <button id="h-fast" type="button" aria-label="Mais rápido">+</button>
     <button id="h-top" type="button">Início</button>
     <button id="h-full" type="button">Tela cheia</button>
-    <button id="h-trocar" type="button">Trocar</button>
+    <button id="h-trocar" type="button">Ir para o Controle</button>
   </div>
   <div id="p-warn" hidden>
     <span class="grow">A tela do iPad pode apagar sozinha durante a leitura. Para evitar: Ajustes › Tela e Brilho › Bloqueio Automático › Nunca.</span>
@@ -252,6 +255,10 @@ dialog div{display:flex;gap:8px;justify-content:flex-end}
         <small id="p-code-msg" aria-live="polite"></small>
       </form>
       <span class="go" id="p-go">Toque para começar</span>
+      <div class="p-alt">
+        <button type="button" id="p-solo" hidden>Ler sem conectar</button>
+        <button type="button" id="p-ctrl">Usar este aparelho como Controle</button>
+      </div>
     </div>
   </div>
 </section>
@@ -903,7 +910,7 @@ if (!(document.documentElement.requestFullscreen || document.documentElement.web
 document.addEventListener('visibilitychange', () => { if (mode === 'ipad' && P.started && document.visibilityState === 'visible') keepAwake(); });
 
 $('p-tap').addEventListener('click', (e) => {
-  if (e.target.closest('form')) return;
+  if (e.target.closest('form, .p-alt')) return;
   if (PUB && !pub.target) { $('p-code').focus(); return; }
   P.started = true;
   $('p-tap').hidden = true;
@@ -912,8 +919,16 @@ $('p-tap').addEventListener('click', (e) => {
   hudShow();
 });
 $('p-warn-ok').addEventListener('click', () => { $('p-warn').hidden = true; lsSet('tp-aviso', 'ok'); });
+$('p-ctrl').addEventListener('click', () => setMode('controle'));
+$('p-solo').addEventListener('click', () => {
+  P.started = true;
+  $('p-tap').hidden = true;
+  keepAwake();
+  if (!fsEl()) toggleFull();
+  hudShow();
+});
 $('h-full').addEventListener('click', toggleFull);
-$('h-trocar').addEventListener('click', () => setMode('inicio'));
+$('h-trocar').addEventListener('click', () => setMode('controle'));
 $('h-top').addEventListener('click', () => { pTop(); });
 $('h-slow').addEventListener('click', () => { changeSettings({ speed: st.settings.speed - 2 }); hudShow(); });
 $('h-fast').addEventListener('click', () => { changeSettings({ speed: st.settings.speed + 2 }); hudShow(); });
@@ -1286,7 +1301,7 @@ function act(a, n) {
 }
 addEventListener('keydown', (e) => {
   if (mode === 'inicio' || $('dlg').open || $('qr-dlg').open) return;
-  if (mode === 'ipad' && !P.started) { if (e.target.tagName !== 'INPUT' && [' ', 'Enter', 'PageDown'].includes(e.key)) { e.preventDefault(); $('p-tap').click(); } return; }
+  if (mode === 'ipad' && !P.started) { if (!['INPUT', 'BUTTON'].includes(e.target.tagName) && [' ', 'Enter', 'PageDown'].includes(e.key)) { e.preventDefault(); $('p-tap').click(); } return; }
   const t = e.target;
   const tag = t && t.tagName;
   const typing = tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable) || (tag === 'INPUT' && !['range', 'button', 'color', 'checkbox'].includes(t.type));
@@ -1314,7 +1329,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ================= Link aberto: o computador é a central e o iPad conecta direto nele =================
-const pub = { peer: null, conns: new Map(), hub: null, code: '', target: '', retry: 0, dialT: 0, lastData: 0, status: '', lib: null, qr: null };
+const pub = { peer: null, conns: new Map(), hub: null, code: '', target: '', lastData: 0, status: '', lib: null, qr: null, soonT: 0, madeAt: 0, dialAt: 0, recoAt: 0, idTaken: 0, dev: '' };
 
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -1374,12 +1389,36 @@ function pubPeers() {
   setPeers([...pub.conns.values()].map((c) => ({ peer: c.conn.peer, presence: c.presence, updatedAt: c.updatedAt, sameTab: false, isMe: false })));
 }
 function pubClose() {
-  clearTimeout(pub.retry); clearTimeout(pub.dialT);
+  clearTimeout(pub.soonT);
   for (const c of pub.conns.values()) { try { c.conn.close(); } catch {} }
   pub.conns.clear();
   if (pub.hub) { const h = pub.hub; pub.hub = null; try { h.close(); } catch {} }
   if (pub.peer) { const p = pub.peer; pub.peer = null; try { p.destroy(); } catch {} }
+  pub.madeAt = 0; pub.dialAt = 0; pub.recoAt = 0; pub.idTaken = 0;
   bus = null; st.live = false; st.peers = [];
+}
+// Servidores para atravessar redes diferentes: os padrões do PeerJS, mais STUN extra e o TURN por TCP (redes que bloqueiam UDP)
+function peerOpts() {
+  const base = ((window.peerjs && window.peerjs.util && window.peerjs.util.defaultConfig) || {}).iceServers || [];
+  const tcp = base.filter((x) => x.username).map((x) => ({ ...x, urls: [].concat(x.urls).map((u) => u.includes('?') ? u : u + '?transport=tcp') }));
+  return { debug: 0, config: { iceServers: [...base, { urls: ['stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...tcp], sdpSemantics: 'unified-plan' } };
+}
+function pubIsLive() {
+  if (mode === 'controle') return !!(pub.peer && pub.peer.open) || [...pub.conns.values()].some((c) => c.conn.open);
+  if (mode === 'ipad') return !!(pub.hub && pub.hub.open);
+  return false;
+}
+function pubRefresh() {
+  st.live = pubIsLive();
+  if (st.live && mode === 'ipad') pub.status = '';
+  renderConn();
+  if (mode === 'controle') renderTransport();
+}
+function pubTickSoon(ms = 300) { clearTimeout(pub.soonT); pub.soonT = setTimeout(pubTick, ms); }
+async function pubNeedLib() {
+  if (window.Peer) return true;
+  try { await peerLib(); return !!window.Peer; }
+  catch { pub.status = 'Não consegui carregar a conexão. Confira a internet.'; pubRefresh(); return false; }
 }
 
 // Computador (Controle): abre a central com o código dele
@@ -1394,49 +1433,52 @@ async function pubStartControl() {
     emit(t, d) { pubBroadcast({ t: 'ev', topic: t, data: d }); return Promise.resolve(); },
     presence() { pubBroadcast({ t: 'pres', p: myPresence }); return Promise.resolve(); },
   };
-  pub.status = 'Conectando…'; renderConn(); renderTransport();
+  pub.status = 'Conectando…'; pubRefresh();
   if (first) setTimeout(() => { if (mode === 'controle' && !peersWith('ipad').length) openQr(); }, 600);
-  try { await peerLib(); } catch {
-    pub.status = 'Não consegui carregar a conexão. Confira a internet.'; renderConn();
-    pub.retry = setTimeout(() => { if (mode === 'controle') pubStartControl(); }, 5000);
-    return;
-  }
-  if (mode !== 'controle' || !bus) return;
-  const peer = new window.Peer(PEER_PREFIX + pub.code.toLowerCase(), { debug: 0 });
+  pubTick();
+}
+function makeControlPeer() {
+  pub.madeAt = Date.now();
+  let peer;
+  try { peer = new window.Peer(PEER_PREFIX + pub.code.toLowerCase(), peerOpts()); }
+  catch { pub.status = 'Este navegador não faz conexão direta. Use Safari, Chrome ou Edge atualizados.'; pubRefresh(); return; }
   pub.peer = peer;
-  peer.on('open', () => { if (pub.peer !== peer) return; st.live = true; pub.status = ''; renderConn(); renderTransport(); });
-  peer.on('connection', (conn) => {
-    conn.on('open', () => {
-      pub.conns.set(conn.peer, { conn, presence: {}, updatedAt: Date.now(), seen: Date.now() });
-      pubSend(conn, { t: 'pres', p: myPresence });
-      pubSend(conn, estadoMsg());
-      pubPeers();
-    });
-    conn.on('data', (m) => pubFromIpad(conn, m));
-    const gone = () => { const c = pub.conns.get(conn.peer); if (c && c.conn === conn) { pub.conns.delete(conn.peer); pubPeers(); } };
-    conn.on('close', gone);
-    conn.on('error', gone);
-  });
-  peer.on('disconnected', () => {
-    if (pub.peer !== peer) return;
-    st.live = false; pub.status = 'Reconectando…'; renderConn();
-    setTimeout(() => { if (pub.peer === peer && !peer.destroyed) { try { peer.reconnect(); } catch {} } }, 2000);
-  });
+  peer.on('open', () => { if (pub.peer !== peer) return; pub.idTaken = 0; pub.status = ''; pubRefresh(); });
+  peer.on('connection', (conn) => { if (pub.peer === peer) setupIpadConn(conn); });
+  peer.on('disconnected', () => { if (pub.peer !== peer) return; pub.status = 'Reconectando…'; pubRefresh(); pubTickSoon(1500); });
   peer.on('error', (err) => {
     if (pub.peer !== peer) return;
     const type = err && err.type;
     if (type === 'peer-unavailable') return;
-    st.live = false;
-    pub.status = type === 'unavailable-id' ? 'Este Controle já está aberto em outra aba. Feche a outra ou aguarde…' : 'Sem conexão. Tentando de novo…';
-    renderConn();
-    clearTimeout(pub.retry);
-    pub.retry = setTimeout(() => { if (mode === 'controle') pubStartControl(); }, 5000);
+    if (type === 'unavailable-id') pub.idTaken++;
+    pub.status = pub.idTaken >= 4 ? 'Este código já está aberto em outra aba ou aparelho. Feche a outra para usar aqui.'
+      : type === 'browser-incompatible' ? 'Este navegador não faz conexão direta. Use Safari, Chrome ou Edge atualizados.'
+      : navigator.onLine === false ? 'Sem internet neste computador.' : 'Reconectando…';
+    pubRefresh();
+    pubTickSoon(2000);
   });
+}
+function setupIpadConn(conn) {
+  conn.on('open', () => {
+    pub.conns.set(conn.peer, { conn, presence: {}, updatedAt: Date.now(), seen: Date.now(), dev: '' });
+    pubSend(conn, { t: 'pres', p: myPresence });
+    pubSend(conn, estadoMsg());
+    pubPeers(); pubRefresh();
+  });
+  conn.on('data', (m) => pubFromIpad(conn, m));
+  const gone = () => { const c = pub.conns.get(conn.peer); if (c && c.conn === conn) { pub.conns.delete(conn.peer); pubPeers(); pubRefresh(); } };
+  conn.on('close', gone);
+  conn.on('error', () => { if (!conn.open) gone(); });
 }
 function pubFromIpad(conn, m) {
   const c = pub.conns.get(conn.peer);
   if (!c || !m || typeof m !== 'object') return;
   c.seen = Date.now();
+  if (typeof m.dev === 'string' && m.dev.length <= 40 && m.dev !== c.dev) {
+    c.dev = m.dev;
+    // o mesmo iPad voltou por outra conexão: fecha a antiga para não contar dois
+    for (const [id, o] of pub.conns) if (o !== c && o.dev === m.dev) { pub.conns.delete(id); try { o.conn.close(); } catch {} }
+  }
   if (m.t === 'pres' && m.p && typeof m.p === 'object') {
     c.presence = { role: m.p.role === 'ipad' ? 'ipad' : 'outro', tp: m.p.tp && typeof m.p.tp === 'object' ? m.p.tp : null };
     c.updatedAt = Date.now();
@@ -1444,106 +1486,170 @@ function pubFromIpad(conn, m) {
   } else if (m.t === 'ev' && m.topic === 'ajuste') deliver({ topic: 'ajuste', data: m.data, sameTab: false });
   else if (m.t === 'ping') pubSend(conn, { t: 'pong' });
 }
+async function pubEnsureControl() {
+  const now = Date.now();
+  for (const [id, c] of pub.conns) if (now - c.seen > 15000) { pub.conns.delete(id); try { c.conn.close(); } catch {} pubPeers(); }
+  const peer = pub.peer;
+  if (peer && !peer.destroyed) {
+    if (peer.disconnected) { if (now - pub.recoAt > 3000) { pub.recoAt = now; try { peer.reconnect(); } catch {} } }
+    else if (!peer.open && now - pub.madeAt > 15000) { pub.peer = null; try { peer.destroy(); } catch {} }
+    pubRefresh();
+    return;
+  }
+  if (now - pub.madeAt < 3000 || !(await pubNeedLib())) return;
+  if (mode !== 'controle' || !bus || (pub.peer && !pub.peer.destroyed)) return;
+  makeControlPeer();
+}
 
 // iPad (Teleprompter): conecta na central pelo código
+function loadIpadCache() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem('tp-ipad-estado') || 'null'); } catch {}
+  if (d && d.code === pub.target) applyEstado(d, false);
+}
 async function pubStartIpad() {
   pubClose();
   bus = {
     kind: 'peer',
-    emit(t, d) { if (t === 'ajuste') pubSend(pub.hub, { t: 'ev', topic: t, data: d }); return Promise.resolve(); },
-    presence() { pubSend(pub.hub, { t: 'pres', p: myPresence }); return Promise.resolve(); },
+    emit(t, d) { if (t === 'ajuste') pubSend(pub.hub, { t: 'ev', topic: t, data: d, dev: pub.dev }); return Promise.resolve(); },
+    presence() { pubSend(pub.hub, { t: 'pres', p: myPresence, dev: pub.dev }); return Promise.resolve(); },
   };
   renderCodeForm();
-  if (!pub.target) { pub.status = 'Digite o código que aparece no computador.'; renderConn(); return; }
-  pub.status = 'Procurando o computador…'; renderConn();
-  try { await peerLib(); } catch {
-    pub.status = 'Não consegui carregar a conexão. Confira a internet.'; renderConn();
-    pub.retry = setTimeout(() => { if (mode === 'ipad') pubStartIpad(); }, 5000);
-    return;
-  }
-  if (mode !== 'ipad' || !bus) return;
-  const peer = new window.Peer({ debug: 0 });
+  if (!pub.target) { pub.status = ''; pubRefresh(); return; }
+  loadIpadCache();
+  pub.status = 'Procurando o computador…'; pubRefresh();
+  pubTick();
+}
+function makeIpadPeer() {
+  pub.madeAt = Date.now();
+  let peer;
+  try { peer = new window.Peer(peerOpts()); }
+  catch { pub.status = 'Este navegador não faz conexão direta. Atualize o iPad ou use o Safari.'; pubRefresh(); return; }
   pub.peer = peer;
-  peer.on('open', () => { if (pub.peer === peer) pubDial(); });
-  peer.on('disconnected', () => setTimeout(() => { if (pub.peer === peer && !peer.destroyed) { try { peer.reconnect(); } catch {} } }, 2000));
+  peer.on('open', () => { if (pub.peer === peer) pubTickSoon(0); });
+  peer.on('disconnected', () => { if (pub.peer === peer) pubTickSoon(1500); });
   peer.on('error', (err) => {
     if (pub.peer !== peer) return;
     const type = err && err.type;
-    clearTimeout(pub.retry);
     if (type === 'peer-unavailable') {
+      if (pub.hub && !pub.hub.open) { const h = pub.hub; pub.hub = null; try { h.close(); } catch {} }
       pub.status = 'Computador não encontrado. Confira o código e se o Controle está aberto nele.';
-      renderConn();
-      pub.retry = setTimeout(pubDial, 3000);
-    } else {
-      pub.status = 'Sem conexão. Tentando de novo…';
-      renderConn();
-      pub.retry = setTimeout(() => { if (mode === 'ipad') pubStartIpad(); }, 4000);
+      pubRefresh(); pubTickSoon(2500);
+      return;
     }
+    if (pub.hub && pub.hub.open) return; // só o servidor de encontro caiu: a conexão com o computador continua
+    pub.status = type === 'browser-incompatible' ? 'Este navegador não faz conexão direta. Atualize o iPad ou use o Safari.'
+      : navigator.onLine === false ? 'Sem internet neste aparelho. Reconecta sozinho quando a rede voltar.' : 'Sem conexão. Tentando de novo…';
+    pubRefresh(); pubTickSoon(2000);
   });
+}
+function dropHub(msg) {
+  const h = pub.hub;
+  pub.hub = null;
+  if (h) { try { h.close(); } catch {} }
+  setPeers([]);
+  if (msg) pub.status = msg;
+  pubRefresh();
 }
 function pubDial() {
   const peer = pub.peer;
-  if (!peer || peer.destroyed || !peer.open || mode !== 'ipad') return;
   if (pub.hub) { const old = pub.hub; pub.hub = null; try { old.close(); } catch {} }
-  const conn = peer.connect(PEER_PREFIX + pub.target.toLowerCase(), { reliable: true });
+  pub.dialAt = Date.now();
+  let conn;
+  try { conn = peer.connect(PEER_PREFIX + pub.target.toLowerCase(), { reliable: true }); } catch { return; }
+  if (!conn) return;
   pub.hub = conn;
-  clearTimeout(pub.dialT);
-  pub.dialT = setTimeout(() => { if (pub.hub === conn && !conn.open) pubDial(); }, 12000);
   conn.on('open', () => {
     if (pub.hub !== conn) return;
-    pub.lastData = Date.now(); st.live = true; pub.status = '';
-    pubSend(conn, { t: 'pres', p: myPresence });
-    renderConn();
+    pub.lastData = Date.now(); pub.status = '';
+    pubSend(conn, { t: 'pres', p: myPresence, dev: pub.dev });
+    pubRefresh();
   });
   conn.on('data', (m) => { if (pub.hub !== conn) return; pub.lastData = Date.now(); pubFromHub(m); });
-  const lost = () => {
-    if (pub.hub !== conn) return;
-    pub.hub = null; st.live = false; setPeers([]);
-    pub.status = 'A conexão caiu. Reconectando…'; renderConn();
-    clearTimeout(pub.retry); pub.retry = setTimeout(pubDial, 2000);
-  };
+  const lost = () => { if (pub.hub === conn) { dropHub('A conexão caiu. Reconectando…'); pubTickSoon(800); } };
   conn.on('close', lost);
-  conn.on('error', lost);
+  conn.on('error', () => { if (!conn.open) lost(); });
+}
+async function pubEnsureIpad() {
+  if (!pub.target || !bus) return;
+  const now = Date.now();
+  const peer = pub.peer;
+  // o servidor de encontro caiu: volta a ele em segundo plano, sem mexer na conexão que já existe
+  if (peer && !peer.destroyed && peer.disconnected && now - pub.recoAt > 3000) { pub.recoAt = now; try { peer.reconnect(); } catch {} }
+  if (pub.hub && pub.hub.open) {
+    pubSend(pub.hub, { t: 'ping', dev: pub.dev });
+    if (now - pub.lastData < 11000) return;
+    dropHub('A conexão caiu. Reconectando…');
+  }
+  if (pub.hub && !pub.hub.open) { if (now - pub.dialAt < 9000) return; dropHub(); }
+  if (!peer || peer.destroyed) {
+    if (now - pub.madeAt < 2500 || !(await pubNeedLib())) return;
+    if (mode === 'ipad' && bus && !(pub.peer && !pub.peer.destroyed)) makeIpadPeer();
+    return;
+  }
+  if (!peer.open) {
+    if (!peer.disconnected && now - pub.madeAt > 15000) { pub.peer = null; try { peer.destroy(); } catch {} pubTickSoon(500); }
+    if (navigator.onLine === false) { pub.status = 'Sem internet neste aparelho. Reconecta sozinho quando a rede voltar.'; pubRefresh(); }
+    return;
+  }
+  if (now - pub.dialAt > 2500) pubDial();
+}
+function sameJson(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; } }
+function applyEstado(m, save) {
+  const sc = m.script;
+  if (sc && typeof sc.id === 'string' && sc.id.length <= 120) {
+    const text = typeof sc.text === 'string' ? sc.text.slice(0, MAX_TEXT) : '';
+    const cur = st.scripts.get(sc.id);
+    const title = String(sc.title ?? '').slice(0, 200);
+    if (!cur || cur.text !== text || cur.title !== title || st.currentId !== sc.id || st.scripts.size !== 1) {
+      st.scripts = new Map([[sc.id, { id: sc.id, title, text, updatedAt: Date.now(), rev: 0 }]]);
+      st.currentId = sc.id;
+    }
+  }
+  const next = { ...DEF, ...clean(m.settings) };
+  if (!sameJson(next, st.settings)) applySettings(next); // igual: não mexe, para o texto não pular durante a leitura
+  if (mode === 'ipad') pRender();
+  if (save) {
+    const s = currentScript();
+    try { localStorage.setItem('tp-ipad-estado', JSON.stringify({ code: pub.target, settings: st.settings, script: { id: s.id, title: s.title, text: s.text } })); } catch {}
+  }
 }
 function pubFromHub(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'ev' && (m.topic === 'cmd' || m.topic === 'ajuste')) deliver({ topic: m.topic, data: m.data, sameTab: false });
   else if (m.t === 'pres') setPeers([{ peer: 'computador', presence: { role: 'controle' }, updatedAt: Date.now(), sameTab: false }]);
-  else if (m.t === 'estado') {
-    const sc = m.script;
-    if (sc && typeof sc.id === 'string' && sc.id.length <= 120) {
-      st.scripts = new Map([[sc.id, { id: sc.id, title: String(sc.title ?? '').slice(0, 200), text: typeof sc.text === 'string' ? sc.text.slice(0, MAX_TEXT) : '', updatedAt: Date.now(), rev: 0 }]]);
-      st.currentId = sc.id;
-    }
-    applySettings({ ...DEF, ...clean(m.settings) });
-    if (mode === 'ipad') pRender();
-  }
+  else if (m.t === 'estado') applyEstado(m, true);
 }
-// Sinal de vida: se a conexão morrer calada, reconecta
-setInterval(() => {
-  if (!PUB) return;
-  const now = Date.now();
-  if (mode === 'ipad' && pub.hub && pub.hub.open) {
-    pubSend(pub.hub, { t: 'ping' });
-    if (now - pub.lastData > 16000) {
-      const c = pub.hub; pub.hub = null;
-      try { c.close(); } catch {}
-      st.live = false; setPeers([]); pub.status = 'A conexão caiu. Reconectando…'; renderConn();
-      pubDial();
-    }
-  }
-  if (mode === 'controle') {
-    let gone = false;
-    for (const [id, c] of pub.conns) if (now - c.seen > 20000) { try { c.conn.close(); } catch {} pub.conns.delete(id); gone = true; }
-    if (gone) pubPeers();
-  }
-}, 5000);
+
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__tp = { pub, st, P }; // só para testes locais
+// Vigia da conexão: confere a cada 2 s e conserta só o que caiu
+let ticking = false;
+async function pubTick() {
+  if (!PUB || ticking) return;
+  ticking = true;
+  try {
+    if (mode === 'controle' && bus) await pubEnsureControl();
+    else if (mode === 'ipad' && bus) await pubEnsureIpad();
+  } finally { ticking = false; }
+}
+if (PUB) {
+  setInterval(pubTick, 2000);
+  addEventListener('online', () => pubTickSoon(200));
+  addEventListener('offline', () => { if (mode === 'ipad' && !st.live) { pub.status = 'Sem internet neste aparelho. Reconecta sozinho quando a rede voltar.'; pubRefresh(); } });
+  addEventListener('pageshow', () => pubTickSoon(200));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (mode === 'ipad' && pub.hub && pub.hub.open) pubSend(pub.hub, { t: 'ping', dev: pub.dev });
+    pubTickSoon(200);
+  });
+}
 
 function renderCodeForm() {
   $('p-code-form').hidden = !PUB;
   if (!PUB) return;
   if (document.activeElement !== $('p-code')) $('p-code').value = showCode(pub.target);
   $('p-go').hidden = !pub.target;
+  $('p-solo').hidden = !!pub.target;
 }
 $('p-code-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1639,6 +1745,8 @@ addEventListener('hashchange', () => {
 const h0 = parseHash();
 if (PUB) {
   loadLocal();
+  pub.dev = normCode(lsGet('tp-dev'));
+  if (pub.dev.length < 6) { pub.dev = newCode(); lsSet('tp-dev', pub.dev); }
   pub.target = (h0 && h0.mode === 'ipad' && h0.code) || normCode(lsGet('tp-codigo-ipad'));
   if (h0 && h0.code) lsSet('tp-codigo-ipad', h0.code);
   $('lede').textContent = 'Abra esta página no computador e escolha Controle. Ele mostra um QR code e um link para o iPad, que pode ser de qualquer pessoa: não precisa de conta nem de estar na mesma rede.';
