@@ -1364,7 +1364,7 @@ function normCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g
 function showCode(c) { return c && c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c || ''; }
 function ipadLink() { return location.origin + location.pathname + '#ipad-' + pub.code; }
 // O iOS 9 não aceita o certificado do github.io: o iPad antigo abre a mesma página por outro endereço
-const OLD_LINK = 'https://raw.githack.com/marcusvaz35/teleprompter/main/ipad.html';
+const OLD_LINK = 'https://tp-ipad.vercel.app/';
 
 function saveLocal() {
   if (!PUB || mode !== 'controle') return;
@@ -1725,7 +1725,7 @@ async function openQr() {
   $('qr-code').textContent = showCode(pub.code);
   $('qr-link').textContent = link.replace(/^https?:\/\//, '');
   $('qr-link').href = link;
-  $('qr-old').textContent = OLD_LINK.replace(/^https?:\/\//, '');
+  $('qr-old').textContent = OLD_LINK.replace(/^https?:\/\/|\/$/g, '');
   $('qr-old').href = OLD_LINK + '#ipad-' + pub.code;
   $('qr-old-copy').textContent = 'Copiar link já com o código';
   $('qr-copy').textContent = 'Copiar link';
