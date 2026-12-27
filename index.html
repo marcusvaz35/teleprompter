@@ -8,6 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Teleprompter">
+<script>
+/* iPad antigo (iOS 9 a 13.3) não roda este app: vai para a tela de leitura feita para ele */
+if (!String.prototype.replaceAll && /(^|\.)github\.io$|^localhost$|^127\./.test(location.hostname)) location.replace('ipad.html' + location.hash);
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
@@ -155,13 +159,16 @@ dialog div{display:flex;gap:8px;justify-content:flex-end}
 .pub button{white-space:nowrap;padding:0 12px}
 #qr-dlg{max-width:440px;width:calc(100% - 32px)}
 #qr-dlg h2{font:800 28px/1.1 var(--font);font-stretch:112%;margin:0 0 8px}
-#qr-img{background:#fff;padding:12px;margin:10px 0;display:grid;place-items:center;min-height:120px;color:#000}
+#qr-img{justify-content:center;background:#fff;padding:12px;margin:10px 0;display:grid;place-items:center;min-height:120px;color:#000}
 #qr-img svg{width:100%;height:auto;max-width:300px}
 #qr-dlg .lnk{font-size:15px;overflow-wrap:anywhere;margin:0 0 6px}
 #qr-dlg .lnk a{color:var(--ink)}
 #qr-dlg .cod{font-size:15px;margin:0 0 16px}
 #qr-dlg .cod b{font-size:22px;letter-spacing:.04em;white-space:nowrap}
 #qr-dlg div.acts{flex-wrap:wrap}
+#qr-dlg .velho{border-top:2px solid var(--line);padding-top:12px;margin:0 0 16px;font-size:15px}
+#qr-dlg .velho summary{cursor:pointer;font-weight:700}
+#qr-dlg .velho p{margin:8px 0}
 #p-code-form{margin:22px auto 0;max-width:360px;text-align:left}
 #p-code-form label{display:block;color:#bdbdbd;font-size:15px;margin-bottom:6px}
 #p-code-form .row{display:flex;gap:8px}
@@ -361,6 +368,11 @@ dialog div{display:flex;gap:8px;justify-content:flex-end}
   <div id="qr-img"></div>
   <p class="lnk"><a id="qr-link" href="#" target="_blank" rel="noopener"></a></p>
   <p class="cod">Ou abra a página no iPad e digite o código <b id="qr-code"></b></p>
+  <details class="velho"><summary>O iPad é antigo (iOS 9 ou 10)?</summary>
+    <p>A câmera dele não lê QR code. Abra este endereço no Safari do iPad e digite o código acima:</p>
+    <p class="lnk"><a id="qr-old" href="#" target="_blank" rel="noopener"></a></p>
+    <button id="qr-old-copy" type="button">Copiar link já com o código</button>
+  </details>
   <div class="acts"><button id="qr-new" type="button" class="ghost">Gerar outro código</button><button id="qr-copy" type="button">Copiar link</button><button id="qr-close" type="button">Fechar</button></div>
 </dialog>
 
@@ -1329,7 +1341,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ================= Link aberto: o computador é a central e o iPad conecta direto nele =================
-const pub = { peer: null, conns: new Map(), hub: null, code: '', target: '', lastData: 0, status: '', lib: null, qr: null, soonT: 0, madeAt: 0, dialAt: 0, recoAt: 0, idTaken: 0, dev: '' };
+const pub = { peer: null, conns: new Map(), hub: null, code: '', target: '', lastData: 0, status: '', lib: null, qr: null, soonT: 0, madeAt: 0, dialAt: 0, recoAt: 0, idTaken: 0, dev: '', rele: null };
 
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -1351,6 +1363,8 @@ function newCode() {
 function normCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
 function showCode(c) { return c && c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c || ''; }
 function ipadLink() { return location.origin + location.pathname + '#ipad-' + pub.code; }
+// O iOS 9 não aceita o certificado do github.io: o iPad antigo abre a mesma página por outro endereço
+const OLD_LINK = 'https://raw.githack.com/marcusvaz35/teleprompter/main/ipad.html';
 
 function saveLocal() {
   if (!PUB || mode !== 'controle') return;
@@ -1394,6 +1408,7 @@ function pubClose() {
   pub.conns.clear();
   if (pub.hub) { const h = pub.hub; pub.hub = null; try { h.close(); } catch {} }
   if (pub.peer) { const p = pub.peer; pub.peer = null; try { p.destroy(); } catch {} }
+  if (pub.rele) { pub.rele.fecha(); pub.rele = null; }
   pub.madeAt = 0; pub.dialAt = 0; pub.recoAt = 0; pub.idTaken = 0;
   bus = null; st.live = false; st.peers = [];
 }
@@ -1436,6 +1451,47 @@ async function pubStartControl() {
   pub.status = 'Conectando…'; pubRefresh();
   if (first) setTimeout(() => { if (mode === 'controle' && !peersWith('ipad').length) openQr(); }, 600);
   pubTick();
+  releStart();
+}
+// Reserva para iPad antigo, que não faz conexão direta: espera por ele num retransmissor (rele.js), à parte da conexão direta.
+// Cada iPad que chega por aqui entra em pub.conns como os outros; o resto do app não percebe a diferença.
+let releLib = null;
+async function releStart() {
+  const code = pub.code;
+  try {
+    if (!releLib) releLib = loadScript('nacl.min.js').then(() => loadScript('rele.js')).catch((e) => { releLib = null; throw e; });
+    await releLib;
+  } catch { setTimeout(() => { if (mode === 'controle' && pub.code === code && !pub.rele) releStart(); }, 15000); return; }
+  if (mode !== 'controle' || !bus || pub.rele || pub.code !== code) return;
+  const rele = pub.rele = window.TPRele.central(code, { chegou: (dev, m) => { if (pub.rele === rele) releMsg(rele, dev, m); } });
+}
+function releMsg(rele, dev, m) {
+  const id = 'rele-' + dev;
+  let c = pub.conns.get(id);
+  if (!c) {
+    let espera = 0, ultimo = 0;
+    const conn = {
+      peer: id, open: true, rele: true,
+      send(x) {
+        if (x.t !== 'estado') { rele.envia(dev, x); return; }
+        // enquanto se escreve, o roteiro vai no máximo uma vez por segundo
+        clearTimeout(espera);
+        espera = setTimeout(() => { ultimo = Date.now(); if (conn.open) rele.envia(dev, estadoMsg()); }, Math.max(0, 1000 - (Date.now() - ultimo)));
+      },
+      close() { conn.open = false; clearTimeout(espera); },
+    };
+    c = { conn, presence: { role: 'ipad', tp: null }, updatedAt: Date.now(), seen: Date.now(), dev };
+    pub.conns.set(id, c);
+    pubSend(conn, estadoMsg());
+    pubPeers(); pubRefresh();
+  } else if (m.t === 'oi') pubSend(c.conn, estadoMsg());
+  pubFromIpad(c.conn, m);
+}
+let verDe = null, ver = '';
+function scriptVer() {
+  const s = currentScript();
+  if (!verDe || verDe.id !== s.id || verDe.text !== s.text) { verDe = { id: s.id, text: s.text }; ver = window.TPRele.versao(s); }
+  return ver;
 }
 function makeControlPeer() {
   pub.madeAt = Date.now();
@@ -1484,7 +1540,7 @@ function pubFromIpad(conn, m) {
     c.updatedAt = Date.now();
     pubPeers();
   } else if (m.t === 'ev' && m.topic === 'ajuste') deliver({ topic: 'ajuste', data: m.data, sameTab: false });
-  else if (m.t === 'ping') pubSend(conn, { t: 'pong' });
+  else if (m.t === 'ping') pubSend(conn, conn.rele ? { t: 'pong', v: scriptVer() } : { t: 'pong' });
 }
 async function pubEnsureControl() {
   const now = Date.now();
@@ -1669,6 +1725,9 @@ async function openQr() {
   $('qr-code').textContent = showCode(pub.code);
   $('qr-link').textContent = link.replace(/^https?:\/\//, '');
   $('qr-link').href = link;
+  $('qr-old').textContent = OLD_LINK.replace(/^https?:\/\//, '');
+  $('qr-old').href = OLD_LINK + '#ipad-' + pub.code;
+  $('qr-old-copy').textContent = 'Copiar link já com o código';
   $('qr-copy').textContent = 'Copiar link';
   if (!d.open) { try { d.showModal(); } catch { return; } }
   const box = $('qr-img');
@@ -1687,6 +1746,10 @@ $('qr-close').addEventListener('click', () => $('qr-dlg').close());
 $('qr-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(ipadLink()); $('qr-copy').textContent = 'Copiado'; }
   catch { $('qr-copy').textContent = 'Selecione o link acima'; }
+});
+$('qr-old-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(OLD_LINK + '#ipad-' + pub.code); $('qr-old-copy').textContent = 'Copiado'; }
+  catch { $('qr-old-copy').textContent = 'Selecione o link acima'; }
 });
 $('qr-new').addEventListener('click', async () => {
   lsSet('tp-codigo', newCode());

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Teleprompter">
+<meta name="robots" content="noindex">
+<title>Teleprompter</title>
+<!-- Tela de leitura para iPad antigo (iOS 9 a 13). Tudo aqui é JavaScript e CSS antigos de propósito:
+     nada de let/const, =>, grid, gap, inset ou variáveis de CSS. O app dos aparelhos novos é o index.html. -->
+<link href="https://fonts.googleapis.com/css?family=Archivo:500,600,800,900" rel="stylesheet">
+<style>
+*{-webkit-box-sizing:border-box;box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#000;color:#fff;overflow:hidden;-webkit-text-size-adjust:100%}
+body,button,input{font-family:"Archivo","Helvetica Neue",Arial,sans-serif}
+button{min-height:44px;min-width:44px;margin:0;padding:0 16px;border:2px solid #fff;background:transparent;color:#fff;border-radius:0;font-size:16px;font-weight:800;cursor:pointer;-webkit-appearance:none;appearance:none}
+button:active{background:#333}
+#tela{position:fixed;top:0;right:0;bottom:0;left:0;overflow:hidden;background:#000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:rgba(0,0,0,0)}
+#palco{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;cursor:pointer}
+#rolo{position:absolute;left:0;right:0;top:0;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);will-change:transform}
+#texto{position:relative;font-weight:600;word-wrap:break-word;overflow-wrap:break-word}
+#texto .b{margin:0 0 .55em}
+#texto .section{font-size:.5em;font-weight:800;opacity:.5;margin:1.4em 0 .7em}
+#texto .section:first-child{margin-top:0}
+#texto .cue{color:#ffd60a;font-style:italic;font-weight:500;font-size:.72em}
+#texto strong{font-weight:900;text-decoration:underline}
+#texto.up{text-transform:uppercase}
+#guia{position:absolute;left:0;right:0;top:30%;height:0;pointer-events:none}
+#guia .fio{position:absolute;left:0;right:0;top:-1px;height:2px;background:#e4002b;opacity:.28}
+#guia i{position:absolute;top:-17px;width:0;height:0;border-top:17px solid transparent;border-bottom:17px solid transparent}
+#guia .l{left:0;border-left:28px solid #e4002b}
+#guia .r{right:0;border-right:28px solid #e4002b}
+#conta{position:absolute;left:0;right:0;top:50%;margin-top:-21vmin;text-align:center;font-weight:900;font-size:42vmin;line-height:1;color:#e4002b;pointer-events:none}
+#barra{position:absolute;left:0;right:0;top:0;z-index:3;padding:10px 14px 4px;background:rgba(0,0,0,.78);font-size:15px;font-weight:600;line-height:44px;-webkit-transition:opacity .35s;transition:opacity .35s}
+#barra.off{opacity:0;pointer-events:none}
+#barra span{display:inline-block;margin-right:14px;vertical-align:top}
+#barra .botoes{float:right}
+#barra button{margin:0 0 6px 10px;vertical-align:top}
+.ponto{display:inline-block;width:11px;height:11px;border-radius:50%;background:#8a8a8a;margin-right:10px;vertical-align:middle}
+.ponto.ok{background:#19c25a}
+.ponto.ruim{background:#e4002b}
+#estado{font-weight:800}
+#aviso{position:absolute;left:14px;right:14px;bottom:14px;z-index:4;background:#1b1b1b;border-left:6px solid #e4002b;padding:12px 100px 12px 14px;font-size:15px;font-weight:500;line-height:1.4}
+#aviso button{position:absolute;right:14px;top:50%;margin-top:-22px}
+#inicio{position:absolute;top:0;right:0;bottom:0;left:0;z-index:5;background:#000;text-align:center;cursor:pointer;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
+#inicio .meio{width:100%;max-width:560px;padding:20px}
+#inicio h1{font-weight:900;font-size:52px;line-height:1.05;margin:0 0 12px;letter-spacing:-.01em}
+#inicio p{color:#bdbdbd;font-size:17px;line-height:1.5;margin:0 auto;max-width:420px}
+#inicio form{max-width:380px;margin:22px auto 0;text-align:left}
+#inicio label{display:block;color:#bdbdbd;font-size:15px;margin-bottom:6px}
+#campo{position:relative;padding-right:132px}
+#codigo{display:block;width:100%;height:52px;margin:0;font-weight:800;font-size:24px;letter-spacing:.06em;text-transform:uppercase;background:#111;color:#fff;border:2px solid #fff;padding:0 12px;border-radius:0;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
+#campo button{position:absolute;right:0;top:0;width:124px;height:52px;padding:0}
+#recado{display:block;min-height:44px;margin-top:8px;color:#bdbdbd;font-size:15px;line-height:1.45}
+#comecar{display:inline-block;margin-top:12px;background:#e4002b;color:#fff;font-weight:800;font-size:20px;line-height:1;padding:18px 26px}
+#inicio p.dica{margin-top:26px;font-size:14px;color:#8f8f8f}
+</style>
+</head>
+<body>
+<div id="tela">
+  <div id="palco">
+    <div id="rolo"><div id="texto"></div></div>
+    <div id="guia"><div class="fio"></div><i class="l"></i><i class="r"></i></div>
+    <div id="conta" hidden></div>
+  </div>
+  <div id="barra">
+    <div class="botoes"><button id="menos" type="button" aria-label="Mais devagar">−</button><button id="mais" type="button" aria-label="Mais rápido">+</button><button id="topo" type="button">Início</button><button id="trocar" type="button">Trocar código</button></div>
+    <span><i class="ponto" id="ponto"></i><span id="ligacao" style="margin-right:0">Conectando…</span></span>
+    <span id="estado">Pausado</span>
+    <span id="veloc"></span>
+  </div>
+  <div id="aviso" hidden><span id="aviso-t"></span><button id="aviso-ok" type="button">Ok</button></div>
+  <div id="inicio">
+    <div class="meio">
+      <h1>Teleprompter</h1>
+      <p>Toque na tela para iniciar e pausar. Arraste para cima ou para baixo para ajustar a posição.</p>
+      <form id="form" action="#">
+        <label for="codigo">Código que aparece no computador</label>
+        <div id="campo"><input id="codigo" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="ABCD-1234"><button type="submit">Conectar</button></div>
+        <span id="recado"></span>
+      </form>
+      <span id="comecar" hidden>Toque para começar</span>
+      <p class="dica" id="dica" hidden>Para usar em tela cheia: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
+    </div>
+  </div>
+</div>
+<script src="nacl.min.js"></script>
+<script src="rele.js"></script>
+<script>
+(function () {
+  'use strict';
+  // ---------- Ajustes: os mesmos nomes, limites e valores do index.html ----------
+  var DEF = { speed: 25, fontSize: 64, lineHeight: 1.45, margin: 8, guide: 30, align: 'left', mirrorX: false, mirrorY: false, showGuide: true, uppercase: false, countdown: 3, textColor: '#ffffff', bgColor: '#000000' };
+  var LIM = { speed: [1, 100], fontSize: [24, 180], lineHeight: [1, 2.4], margin: [0, 30], guide: [10, 70], countdown: [0, 10] };
+  var LIGA = { mirrorX: 1, mirrorY: 1, showGuide: 1, uppercase: 1 };
+  var MAX_TEXT = 240000;
+  var ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+  function $(id) { return document.getElementById(id); }
+  function clamp(n, a, b) { return Math.min(b, Math.max(a, n)); }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function agora() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function norm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+  function mostra(c) { return c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c; }
+
+  function clean(p) {
+    var o = {}, k, v, n;
+    if (!p || typeof p !== 'object') return o;
+    for (k in DEF) {
+      if (!DEF.hasOwnProperty(k) || !(k in p)) continue;
+      v = p[k];
+      if (LIM[k]) { n = Number(v); if (isFinite(n)) o[k] = clamp(n, LIM[k][0], LIM[k][1]); }
+      else if (LIGA[k]) o[k] = v === true;
+      else if (k === 'align') { if (v === 'left' || v === 'center') o[k] = v; }
+      else if (/^#[0-9a-f]{6}$/i.test(String(v))) o[k] = String(v).toLowerCase();
+    }
+    return o;
+  }
+  function junta(a, b) { var o = {}, k; for (k in a) if (a.hasOwnProperty(k)) o[k] = a[k]; for (k in b) if (b.hasOwnProperty(k)) o[k] = b[k]; return o; }
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function inline(s) {
+    return esc(s).replace(/\[([^\]]+)\]/g, '<span class="cue">$1</span>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+  // Tem que dar os mesmos blocos do parse() do index.html: o Controle pula pelo número do bloco
+  function parse(text) {
+    var lines = String(text === null || text === undefined ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    var out = [], buf = [], i, j, t, m, h;
+    function flush() {
+      if (!buf.length) return;
+      for (h = [], j = 0; j < buf.length; j++) h.push(inline(buf[j]));
+      out.push({ type: 'para', html: h.join('<br>') });
+      buf = [];
+    }
+    for (i = 0; i < lines.length; i++) {
+      t = lines[i].trim();
+      if (!t) { flush(); continue; }
+      m = t.match(/^#{1,6}\s*(.*)$/);
+      if (m) { flush(); out.push({ type: 'section', html: inline(m[1]) }); continue; }
+      buf.push(t);
+    }
+    flush();
+    if (!out.length) out.push({ type: 'para', html: '' });
+    return out;
+  }
+
+  // ---------- Estado ----------
+  var S = junta(DEF, {});
+  var roteiro = { id: '', title: '', text: '' };
+  var P = { offset: 0, phase: 'paused', cur: 0, last: 0, elapsed: 0, countEnd: 0, metrics: [], padTop: 0, guideY: 0, lineH: 64, maxOff: 0, drag: null, started: false, sid: null, text: null };
+  var palco = $('palco'), rolo = $('rolo'), texto = $('texto'), conta = $('conta'), inicio = $('inicio');
+
+  function pxPerSec() { return (S.speed / 50) * P.lineH; }
+  function estilos() {
+    var t = texto.style, x = S.mirrorX ? -1 : 1, y = S.mirrorY ? -1 : 1, esp = x < 0 || y < 0 ? 'scale(' + x + ',' + y + ')' : 'none';
+    t.fontSize = S.fontSize + 'px';
+    t.lineHeight = String(S.lineHeight);
+    t.paddingLeft = t.paddingRight = S.margin + '%';
+    t.textAlign = S.align;
+    texto.className = S.uppercase ? 'up' : '';
+    $('tela').style.background = S.bgColor;
+    $('tela').style.color = S.textColor;
+    $('barra').style.color = $('inicio').style.color = '#fff';
+    palco.style.webkitTransform = palco.style.transform = esp;
+    $('guia').style.display = S.showGuide ? '' : 'none';
+  }
+  var medida = '';
+  function medir() {
+    var vh = palco.clientHeight || window.innerHeight, f = texto.children, i, last;
+    P.lineH = S.fontSize * S.lineHeight;
+    P.guideY = vh * S.guide / 100;
+    P.padTop = Math.max(0, P.guideY - P.lineH / 2);
+    texto.style.paddingTop = P.padTop + 'px';
+    texto.style.paddingBottom = vh + 'px';
+    $('guia').style.top = P.guideY + 'px';
+    P.metrics = [];
+    for (i = 0; i < f.length; i++) P.metrics.push({ top: f[i].offsetTop, h: f[i].offsetHeight });
+    last = P.metrics[P.metrics.length - 1];
+    P.maxOff = last ? Math.max(0, last.top + last.h - P.lineH - P.padTop) : 0;
+    P.offset = clamp(P.offset, 0, P.maxOff);
+    medida = texto.offsetHeight + 'x' + vh;
+  }
+  function ancora() {
+    var y = P.offset + P.padTop, i = 0, k, m;
+    for (k = 0; k < P.metrics.length; k++) { if (P.metrics[k].top <= y + 0.5) i = k; else break; }
+    m = P.metrics[i];
+    if (!m) return { para: 0, frac: 0 };
+    return { para: i, frac: m.h ? clamp((y - m.top) / m.h, 0, 1) : 0 };
+  }
+  function daAncora(a) {
+    if (!P.metrics.length) return 0;
+    var m = P.metrics[clamp(a.para, 0, P.metrics.length - 1)];
+    return clamp(m.top + a.frac * m.h - P.padTop, 0, P.maxOff);
+  }
+  function aplica() { rolo.style.webkitTransform = rolo.style.transform = 'translate3d(0,' + (-P.offset) + 'px,0)'; }
+  function remede() { var a = ancora(); medir(); P.offset = daAncora(a); aplica(); presenca(); }
+
+  function desenha() {
+    var same = roteiro.id === P.sid, a, b, h, i;
+    if (same && roteiro.text === P.text) return;
+    a = same ? ancora() : { para: 0, frac: 0 };
+    if (!same) { if (P.phase !== 'paused') fase('paused'); P.elapsed = 0; P.sid = roteiro.id; }
+    P.text = roteiro.text;
+    b = parse(roteiro.text);
+    for (h = [], i = 0; i < b.length; i++) h.push('<div class="b ' + b[i].type + '">' + (b[i].html || '&nbsp;') + '</div>');
+    texto.innerHTML = h.join('');
+    medir();
+    P.offset = daAncora(a);
+    if (P.phase === 'end' && P.offset < P.maxOff - 1) fase('paused');
+    aplica(); presenca();
+  }
+  function ajusta(novo) {
+    var a = ancora();
+    S = junta(DEF, clean(novo));
+    estilos(); medir();
+    P.offset = daAncora(a);
+    aplica(); barra(); presenca();
+  }
+
+  // ---------- Rolagem ----------
+  function fase(f) {
+    P.phase = f;
+    if (f !== 'countdown') conta.hidden = true;
+    barra(); mostraBarra(); presenca(true);
+  }
+  function play() {
+    if (P.phase === 'playing' || P.phase === 'countdown') return;
+    if (P.offset >= P.maxOff - 1) { fase('end'); return; }
+    if (P.offset <= 1 && S.countdown > 0) {
+      P.countEnd = agora() + S.countdown * 1000;
+      conta.textContent = String(S.countdown);
+      conta.hidden = false;
+      fase('countdown');
+    } else { P.cur = 0; fase('playing'); }
+  }
+  function pause() { if (P.phase === 'playing' || P.phase === 'countdown') fase('paused'); }
+  function alterna() { if (P.phase === 'playing' || P.phase === 'countdown') pause(); else play(); }
+  function aoTopo() { P.offset = 0; P.elapsed = 0; aplica(); fase('paused'); }
+  function mexeu() { if (P.phase === 'end' && P.offset < P.maxOff - 1) fase('paused'); aplica(); presenca(); }
+  function anda(linhas) { P.offset = clamp(P.offset + linhas * P.lineH, 0, P.maxOff); mexeu(); }
+
+  function quadro(t) {
+    var dt = P.last ? Math.min(0.1, (t - P.last) / 1000) : 0, falta, n;
+    P.last = t;
+    if (P.phase === 'countdown') {
+      falta = P.countEnd - agora();
+      if (falta <= 0) { P.cur = 0; fase('playing'); }
+      else {
+        n = String(Math.ceil(falta / 1000));
+        if (conta.textContent !== n) { conta.textContent = n; presenca(true); }
+      }
+    }
+    if (P.phase === 'playing' && !(P.drag && P.drag.active)) {
+      P.cur += (pxPerSec() - P.cur) * Math.min(1, dt * 5);
+      P.offset += P.cur * dt;
+      P.elapsed += dt;
+      if (P.offset >= P.maxOff) { P.offset = P.maxOff; fase('end'); }
+      aplica(); presenca();
+    }
+    window.requestAnimationFrame(quadro);
+  }
+
+  // ---------- Conexão com o computador ----------
+  var rele = null, codigo = '', situacao = '', versao = '', dev = norm(lsGet('tp-dev'));
+  if (dev.length < 6) {
+    dev = '';
+    while (dev.length < 8) dev += ABC.charAt(Math.floor(Math.random() * ABC.length));
+    lsSet('tp-dev', dev);
+  }
+  // A posição vai no máximo 2 vezes por segundo; mudança de fase vai na hora
+  var presAt = 0, presJson = '', presT = 0;
+  function presenca(ja) {
+    if (!rele || presT && !ja) return;
+    var espera = ja ? 0 : 500 - (Date.now() - presAt);
+    if (espera > 0) { presT = setTimeout(mandaPresenca, espera); return; }
+    mandaPresenca();
+  }
+  function mandaPresenca() {
+    clearTimeout(presT); presT = 0;
+    if (!rele) return;
+    var a = ancora(), sp = pxPerSec() || 1, tp = {
+      phase: P.phase, para: a.para, frac: Math.round(a.frac * 1000) / 1000,
+      progress: P.maxOff ? Math.round((P.offset / P.maxOff) * 10000) / 10000 : 0,
+      remaining: Math.round((P.maxOff - P.offset) / sp), elapsed: Math.round(P.elapsed),
+      count: P.phase === 'countdown' ? num(conta.textContent) : 0, sid: P.sid || ''
+    }, json = JSON.stringify(tp);
+    if (json === presJson) return;
+    presAt = Date.now();
+    if (rele.envia({ t: 'pres', p: { role: 'ipad', tp: tp } })) presJson = json;
+  }
+
+  function guarda(m, salvar) {
+    var sc = m.script;
+    if (sc && typeof sc.id === 'string' && sc.id.length <= 120) {
+      roteiro = { id: sc.id, title: String(sc.title || '').slice(0, 200), text: typeof sc.text === 'string' ? sc.text.slice(0, MAX_TEXT) : '' };
+      versao = window.TPRele ? window.TPRele.versao(roteiro) : '';
+    }
+    var novo = junta(DEF, clean(m.settings));
+    if (JSON.stringify(novo) !== JSON.stringify(S)) ajusta(novo);
+    desenha();
+    if (salvar) lsSet('tp-ipad-estado', JSON.stringify({ code: codigo, settings: S, script: roteiro }));
+  }
+  var velAt = 0; // depois de mexer na velocidade aqui, ignora por um instante o eco que volta do computador
+  function comando(d) {
+    switch (d.type) {
+      case 'play': play(); break;
+      case 'pause': pause(); break;
+      case 'top': aoTopo(); break;
+      case 'nudge': anda(clamp(num(d.lines), -50, 50)); break;
+      case 'jump': P.offset = daAncora({ para: Math.max(0, Math.floor(num(d.para))), frac: clamp(num(d.frac), 0, 1) }); mexeu(); break;
+      case 'seek': P.offset = clamp(num(d.progress), 0, 1) * P.maxOff; mexeu(); break;
+    }
+  }
+  function chegou(m) {
+    if (m.t === 'estado') guarda(m, true);
+    else if (m.t === 'ev' && m.data && typeof m.data === 'object') {
+      if (m.topic === 'cmd') comando(m.data);
+      else if (m.topic === 'ajuste') {
+        var s = clean(m.data.settings);
+        if (Date.now() - velAt < 1800) delete s.speed;
+        ajusta(junta(S, s));
+      }
+    } else if (m.t === 'pong' && m.v && m.v !== versao) rele.envia({ t: 'oi' }); // o roteiro mudou e não chegou: pede de novo
+  }
+  function conecta() {
+    var c = null;
+    if (rele) { rele.fecha(); rele = null; }
+    situacao = ''; presJson = ''; versao = '';
+    $('comecar').hidden = !codigo;
+    if (document.activeElement !== $('codigo')) $('codigo').value = mostra(codigo);
+    barra();
+    if (!codigo) return;
+    if (!window.TPRele || !window.nacl || !window.WebSocket) { situacao = 'falha'; barra(); return; }
+    try { c = JSON.parse(lsGet('tp-ipad-estado') || 'null'); } catch (e) {}
+    if (c && c.code === codigo) guarda(c, false);
+    situacao = 'ligando'; barra();
+    // deixa a tela aparecer antes: num iPad antigo a conta da chave leva um instante
+    setTimeout(function () {
+      if (rele || !codigo) return;
+      rele = window.TPRele.ipad(codigo, dev, {
+        chegou: chegou,
+        mudou: function (s) { situacao = s; barra(); if (s === 'conectado') { presJson = ''; setTimeout(function () { presenca(true); }, 50); } }
+      });
+    }, 60);
+  }
+
+  // ---------- Barra de cima e avisos ----------
+  var barraT = 0;
+  function mostraBarra() {
+    $('barra').className = '';
+    clearTimeout(barraT);
+    if (P.phase === 'playing' || P.phase === 'countdown') barraT = setTimeout(function () { $('barra').className = 'off'; }, 2500);
+  }
+  function frase() {
+    if (!codigo) return '';
+    if (situacao === 'conectado') return 'Conectado ao computador.';
+    if (navigator.onLine === false) return 'Sem internet neste iPad. Reconecta sozinho quando a rede voltar.';
+    if (situacao === 'procurando') return 'Computador não encontrado. Confira o código e se o Controle está aberto nele.';
+    if (situacao === 'caiu') return 'A conexão caiu. Reconectando…';
+    if (situacao === 'falha') return 'Não consegui carregar a conexão. Recarregue a página.';
+    return 'Conectando…';
+  }
+  function barra() {
+    var f = P.phase, ok = situacao === 'conectado';
+    $('estado').textContent = f === 'playing' ? 'Rodando' : f === 'countdown' ? 'Começando…' : f === 'end' ? 'Fim do roteiro' : 'Pausado';
+    $('veloc').textContent = 'Velocidade ' + S.speed;
+    $('ligacao').textContent = ok ? 'Controle conectado' : navigator.onLine === false ? 'Sem internet' : situacao === 'caiu' ? 'Reconectando…' : situacao === 'procurando' ? 'Aguardando o computador' : codigo ? 'Conectando…' : 'Sem código';
+    $('ponto').className = 'ponto' + (ok ? ' ok' : ' ruim');
+    $('recado').textContent = frase();
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = norm($('codigo').value);
+    if (c.length < 6) { $('recado').textContent = 'O código tem 8 letras e números, como ABCD-1234.'; return; }
+    codigo = c;
+    lsSet('tp-codigo-ipad', c);
+    $('codigo').blur();
+    try { history.replaceState(null, '', '#ipad-' + c); } catch (x) {}
+    conecta();
+  });
+  function noForm(el) { while (el && el !== inicio) { if (el === $('form')) return true; el = el.parentNode; } return false; }
+  inicio.addEventListener('click', function (e) {
+    if (noForm(e.target)) return;
+    if (!codigo) { $('codigo').focus(); return; }
+    P.started = true;
+    $('codigo').blur();
+    inicio.hidden = true;
+    window.scrollTo(0, 0);
+    if (lsGet('tp-aviso') !== 'ok') $('aviso').hidden = false;
+    remede(); mostraBarra();
+  });
+  $('aviso-ok').addEventListener('click', function () { $('aviso').hidden = true; lsSet('tp-aviso', 'ok'); });
+  $('trocar').addEventListener('click', function () { pause(); P.started = false; $('aviso').hidden = true; inicio.hidden = false; });
+  $('topo').addEventListener('click', aoTopo);
+  function velocidade(d) {
+    velAt = Date.now();
+    ajusta(junta(S, { speed: S.speed + d }));
+    if (rele) rele.envia({ t: 'ev', topic: 'ajuste', data: { settings: S } });
+    mostraBarra();
+  }
+  $('menos').addEventListener('click', function () { velocidade(-2); });
+  $('mais').addEventListener('click', function () { velocidade(2); });
+
+  // ---------- Toque: um toque inicia ou pausa; arrastar move o texto ----------
+  function pega(y, id) { P.drag = { id: id, y0: y, off0: P.offset, t0: agora(), active: false }; }
+  function leva(y) {
+    var d = P.drag, dy = y - d.y0;
+    if (!d.active && Math.abs(dy) > 12) d.active = true;
+    if (d.active) {
+      P.offset = clamp(d.off0 - dy * (S.mirrorY ? -1 : 1), 0, P.maxOff);
+      if (P.phase === 'end' && P.offset < P.maxOff - 1) fase('paused');
+      aplica(); presenca();
+    }
+  }
+  function solta(cancelado) {
+    var d = P.drag;
+    P.drag = null;
+    if (!cancelado && !d.active && agora() - d.t0 < 450) alterna();
+    mostraBarra(); presenca();
+  }
+  function dedo(e) { for (var i = 0; i < e.changedTouches.length; i++) if (P.drag && e.changedTouches[i].identifier === P.drag.id) return e.changedTouches[i]; return null; }
+  palco.addEventListener('touchstart', function (e) { e.preventDefault(); if (!P.drag) pega(e.changedTouches[0].clientY, e.changedTouches[0].identifier); }, false);
+  palco.addEventListener('touchmove', function (e) { e.preventDefault(); var t = dedo(e); if (t) leva(t.clientY); }, false);
+  palco.addEventListener('touchend', function (e) { e.preventDefault(); if (dedo(e)) solta(false); }, false);
+  palco.addEventListener('touchcancel', function (e) { if (dedo(e)) solta(true); }, false);
+  palco.addEventListener('mousedown', function (e) { if (e.button === 0) pega(e.clientY, 'mouse'); });
+  window.addEventListener('mousemove', function (e) { if (P.drag && P.drag.id === 'mouse') leva(e.clientY); });
+  window.addEventListener('mouseup', function () { if (P.drag && P.drag.id === 'mouse') solta(false); });
+  document.addEventListener('touchmove', function (e) { if (e.target !== $('codigo')) e.preventDefault(); }, false); // a página não balança
+
+  // Teclado ou passador de slides Bluetooth
+  document.addEventListener('keydown', function (e) {
+    if (e.target === $('codigo') || e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.keyCode;
+    if (!P.started) { if (k === 32 || k === 13 || k === 34) { if (e.target.tagName !== 'BUTTON') { e.preventDefault(); inicio.click(); } } return; }
+    if (k === 32 || k === 13 || k === 34) alterna();
+    else if (k === 38) velocidade(1);
+    else if (k === 40) velocidade(-1);
+    else if (k === 37 || k === 33) anda(-2);
+    else if (k === 39) anda(2);
+    else if (k === 36 || k === 48) aoTopo();
+    else return;
+    e.preventDefault();
+  });
+
+  // ---------- Início ----------
+  function doEndereco() { var m = location.hash.match(/^#ipad-([A-Za-z0-9]{6,12})$/); return m ? norm(m[1]) : ''; }
+  function volta() { barra(); if (rele) rele.acorda(); }
+  window.addEventListener('resize', remede);
+  window.addEventListener('online', volta);
+  window.addEventListener('offline', barra);
+  window.addEventListener('pageshow', volta);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { P.last = 0; volta(); } });
+  window.addEventListener('hashchange', function () { var c = doEndereco(); if (c && c !== codigo) { codigo = c; lsSet('tp-codigo-ipad', c); conecta(); } });
+  // A letra da internet chega depois e muda a altura do texto: confere de vez em quando
+  setInterval(function () { if (texto.offsetHeight + 'x' + (palco.clientHeight || window.innerHeight) !== medida) remede(); }, 1000);
+
+  var ios = (navigator.userAgent.match(/OS (\d+)_/) || [])[1];
+  $('aviso-t').textContent = 'A tela do iPad pode apagar sozinha durante a leitura. Para evitar: Ajustes › ' + (ios && Number(ios) < 10 ? 'Geral' : 'Tela e Brilho') + ' › Bloqueio Automático › Nunca.';
+  $('dica').hidden = !ios || !!navigator.standalone;
+  codigo = doEndereco() || norm(lsGet('tp-codigo-ipad'));
+  if (codigo.length < 6) codigo = '';
+  roteiro = { id: '', title: '', text: 'Conecte ao computador para o roteiro aparecer aqui.' };
+  estilos(); desenha(); barra(); mostraBarra();
+  conecta();
+  window.requestAnimationFrame(quadro);
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__ip = { P: P, S: function () { return S; }, parse: parse, sit: function () { return situacao; }, rele: function () { return rele; } }; // só para testes locais
+})();
+</script>
+</body>
+</html>
